@@ -4,12 +4,17 @@ struct MenuView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openURL) private var openURL
+    @State private var contentHeight: CGFloat = 0
+
+    static let maxContentHeight: CGFloat = 820
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
             if model.hasToken {
+                // A ScrollView inside a MenuBarExtra window gets no height proposal, so measure the
+                // content and size the scroll view to it, capped so very long lists still scroll.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         UsageSection()
@@ -19,8 +24,9 @@ struct MenuView: View {
                         MessagesSection()
                     }
                     .padding(14)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
-                .frame(maxHeight: 820)
+                .frame(height: min(max(contentHeight, 1), Self.maxContentHeight))
             } else {
                 onboarding
             }

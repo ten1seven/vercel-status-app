@@ -28,6 +28,16 @@ Or open `VercelStatus.xcodeproj` in Xcode and press Run.
 
 To keep the app around, copy `VercelStatus.app` into `/Applications` before enabling "Launch at login" (the login item points at the app's location on disk).
 
+### Previewing the UI without a token
+
+The app can render its views with sample data to PNG files, which is handy for checking layout changes:
+
+```bash
+build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelStatus --snapshot /tmp/vercel-status-snapshots
+```
+
+This writes `menu.png`, `menubar-label.png`, `settings.png`, and `menu-no-token.png`, then exits.
+
 ## Setup
 
 1. Create an access token at <https://vercel.com/account/tokens>. Scope it to the team you want to watch, or to your whole account.
@@ -65,6 +75,7 @@ VercelStatus/
   Services/Keychain.swift   Token storage
   State/AppModel.swift      Observable state, polling, notifications, launch at login
   State/Formatting.swift    Date, duration, currency and quantity formatting
+  State/Snapshot.swift      --snapshot mode: renders views with sample data to PNG
   Views/GaugeViews.swift    Progress bars and the menu bar gauge image
   Views/                    Menu, sections, and settings
 ```

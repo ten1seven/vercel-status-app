@@ -11,26 +11,53 @@ enum GaugeStyle {
         }
     }
 
-    /// Small template image for the menu bar: a rounded track with a filled portion.
-    /// Alpha is all that matters in a template image, so the track is drawn translucent.
-    static func menuBarImage(fraction: Double) -> NSImage {
-        let size = NSSize(width: 30, height: 8)
-        let image = NSImage(size: size, flipped: false) { rect in
-            let track = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
-            NSColor.black.withAlphaComponent(0.28).setFill()
-            track.fill()
+    /// Template image for the menu bar: the Vercel triangle followed by a rounded track with a filled portion.
+    /// Drawn with CoreGraphics into a 2x bitmap; alpha is all that matters in a template image, so the
+    /// track is translucent and the fill is opaque.
+    static func menuBarImage(fraction: Double, showGlyph: Bool = true) -> NSImage {
+        let scale: CGFloat = 2
+        let glyphWidth: CGFloat = showGlyph ? 19 : 0
+        let bar = CGRect(x: glyphWidth, y: 4, width: 30, height: 8)
+        let size = CGSize(width: glyphWidth + bar.width, height: 16)
 
-            let clamped = max(0, min(1, fraction))
-            let minWidth: CGFloat = clamped > 0 ? 7 : 0
-            let width = max(minWidth, rect.width * clamped)
-            if width > 0 {
-                let fillRect = NSRect(x: rect.minX + 1, y: rect.minY + 1, width: max(0, width - 2), height: rect.height - 2)
-                let fill = NSBezierPath(roundedRect: fillRect, xRadius: 3, yRadius: 3)
-                NSColor.black.setFill()
-                fill.fill()
-            }
-            return true
+        guard let context = CGContext(
+            data: nil,
+            width: Int(size.width * scale), height: Int(size.height * scale),
+            bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return NSImage(systemSymbolName: "triangle.fill", accessibilityDescription: nil)! }
+        context.scaleBy(x: scale, y: scale)
+        context.setAllowsAntialiasing(true)
+
+        if showGlyph {
+            // Vercel-style equilateral-ish triangle, 14pt wide, vertically centered.
+            let triangle = CGMutablePath()
+            triangle.move(to: CGPoint(x: 7, y: 14))
+            triangle.addLine(to: CGPoint(x: 14, y: 2))
+            triangle.addLine(to: CGPoint(x: 0, y: 2))
+            triangle.closeSubpath()
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.addPath(triangle)
+            context.fillPath()
         }
+
+        context.setFillColor(CGColor(gray: 0, alpha: 0.3))
+        context.addPath(CGPath(roundedRect: bar, cornerWidth: 4, cornerHeight: 4, transform: nil))
+        context.fillPath()
+
+        let clamped = max(0, min(1, fraction))
+        if clamped > 0 {
+            let inset = bar.insetBy(dx: 1.5, dy: 1.5)
+            let width = max(inset.height, inset.width * clamped)
+            let fill = CGRect(x: inset.minX, y: inset.minY, width: width, height: inset.height)
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.addPath(CGPath(roundedRect: fill, cornerWidth: inset.height / 2, cornerHeight: inset.height / 2, transform: nil))
+            context.fillPath()
+        }
+
+        guard let cgImage = context.makeImage() else { return NSImage(size: size) }
+        let image = NSImage(cgImage: cgImage, size: size)
         image.isTemplate = true
         return image
     }

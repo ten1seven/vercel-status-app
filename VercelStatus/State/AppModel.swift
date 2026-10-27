@@ -70,8 +70,8 @@ final class AppModel {
 
     // MARK: Init
 
-    init() {
-        hasToken = Keychain.readToken() != nil
+    init(startPolling: Bool = true) {
+        hasToken = startPolling ? Keychain.readToken() != nil : false
         scopeId = defaults.string(forKey: "scopeId") ?? AppModel.personalScope
         selectedProjectId = defaults.string(forKey: "selectedProjectId") ?? ""
         let interval = defaults.integer(forKey: "refreshInterval")
@@ -81,8 +81,48 @@ final class AppModel {
         spendLimit = defaults.object(forKey: "spendLimit") as? Double ?? AppModel.defaultSpendLimit
         notifyOnDeploymentChange = defaults.object(forKey: "notifyOnDeploymentChange") as? Bool ?? true
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        guard startPolling else { return }
         if notifyOnDeploymentChange { requestNotificationPermission() }
-        startPolling()
+        self.startPolling()
+    }
+
+    /// Populates the model with representative data for UI snapshots. No network access.
+    func loadSampleData() {
+        hasToken = true
+        user = try! JSONDecoder().decode(UserResponse.self, from: Data(#"""
+        {"user":{"id":"u1","username":"jeremy","name":"Jeremy Fields","email":"jeremy@example.com","defaultTeamId":"team_1"}}
+        """#.utf8)).user
+        teams = [Team(id: "team_1", slug: "viget", name: "Viget", billing: .init(plan: "pro"))]
+        scopeId = "team_1"
+        projects = [Project(id: "prj_1", name: "marketing-site", framework: "nextjs", updatedAt: 1,
+                            link: .init(type: "github", org: "viget", repo: "marketing-site", productionBranch: "main"))]
+        selectedProjectId = "prj_1"
+        let now = Date().timeIntervalSince1970 * 1000
+        let deployments = try! JSONDecoder().decode(DeploymentsResponse.self, from: Data("""
+        {"deployments":[
+        {"uid":"dpl_1","name":"marketing-site","url":"marketing-site-abc.vercel.app","created":\(now - 3_600_000),"createdAt":\(now - 3_600_000),"buildingAt":\(now - 3_595_000),"ready":\(now - 3_520_000),"readyState":"READY","target":"production","inspectorUrl":"https://vercel.com/viget/marketing-site/dpl_1","creator":{"uid":"u1","username":"jeremy"},"meta":{"githubCommitMessage":"Tighten hero copy and fix nav spacing on mobile","githubCommitRef":"main","githubCommitSha":"9f3c2a1b7d4e","githubCommitAuthorLogin":"jeremyfields"}},
+        {"uid":"dpl_2","name":"marketing-site","url":null,"created":\(now - 300_000),"createdAt":\(now - 300_000),"buildingAt":\(now - 290_000),"readyState":"BUILDING","target":null,"inspectorUrl":"https://vercel.com/viget/marketing-site/dpl_2","creator":{"uid":"u1","username":"jeremy"},"meta":{"githubCommitMessage":"Experiment with new pricing table","githubCommitRef":"feature/pricing","githubCommitSha":"1a2b3c4d5e6f"}},
+        {"uid":"dpl_3","name":"marketing-site","url":"x.vercel.app","created":\(now - 86_400_000),"createdAt":\(now - 86_400_000),"readyState":"ERROR","errorMessage":"Command \\"npm run build\\" exited with 1","target":null,"inspectorUrl":"https://vercel.com/viget/marketing-site/dpl_3","creator":{"uid":"u1"},"meta":{"githubCommitRef":"fix/typo","githubCommitMessage":"Fix typo"}}
+        ]}
+        """.utf8)).deployments
+        latestProduction = deployments.first
+        recentDeployments = deployments
+        let period = Formatting.billingPeriod()
+        usage = UsageSummary(
+            periodStart: period.start, periodEnd: period.end,
+            amountDue: 20.0, usageValue: 13.42, creditsApplied: 13.42,
+            rows: [
+                UsageRow(serviceName: "Fast Origin Transfer", quantity: 42.1, unit: "GB", usageValue: 6.31, billed: 0),
+                UsageRow(serviceName: "Function Invocations", quantity: 2_400_000, unit: "invocations", usageValue: 3.84, billed: 0),
+                UsageRow(serviceName: "Active CPU", quantity: 11.2, unit: "hours", usageValue: 2.02, billed: 0),
+                UsageRow(serviceName: "Image Transformations", quantity: 18_400, unit: "images", usageValue: 1.25, billed: 0),
+            ],
+            fetchedAt: Date())
+        platformStatus = try! JSONDecoder().decode(StatusPageSummary.self, from: Data(#"""
+        {"status":{"indicator":"minor","description":"Partial System Outage"},"incidents":[{"id":"i1","name":"Elevated build queue times in iad1","status":"monitoring","impact":"minor","shortlink":"https://stspg.io/x","updated_at":"2026-10-27T12:00:00.000Z","incident_updates":[{"status":"monitoring","body":"A fix has been implemented and we are monitoring the results.","created_at":"2026-10-27T12:00:00.000Z"}]}],"scheduled_maintenances":[],"components":[{"id":"c1","name":"Builds","status":"degraded_performance"}]}
+        """#.utf8))
+        lastRefresh = Date().addingTimeInterval(-120)
+        rebuildMessages()
     }
 
     // MARK: Derived
