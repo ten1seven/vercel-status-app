@@ -26,6 +26,10 @@ open build/DerivedData/Build/Products/Release/VercelStatus.app
 
 Or open `VercelStatus.xcodeproj` in Xcode and press Run.
 
+### Code signing
+
+`project.yml` signs with an Apple Development certificate for team `7G49Y875S8`. A real certificate matters here: the Keychain grants access to the stored token based on the app's signing identity, and an ad-hoc signature changes on every build, which makes the token unreadable until you paste it again. If you build on a machine with a different team, change `DEVELOPMENT_TEAM` (find yours with `security find-identity -v -p codesigning`, then read the `OU=` field of the certificate; the ID shown in the certificate's name is not the team ID).
+
 To keep the app around, copy `VercelStatus.app` into `/Applications` before enabling "Launch at login" (the login item points at the app's location on disk).
 
 ### Previewing the UI without a token
