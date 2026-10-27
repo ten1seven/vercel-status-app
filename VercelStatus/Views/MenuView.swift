@@ -1,0 +1,158 @@
+import SwiftUI
+
+struct MenuView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            if model.hasToken {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        DeploymentSection()
+                        Divider()
+                        UsageSection()
+                        Divider()
+                        MessagesSection()
+                    }
+                    .padding(12)
+                }
+                .frame(maxHeight: 560)
+            } else {
+                onboarding
+            }
+            Divider()
+            footer
+        }
+        .frame(width: 360)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            PlatformStatusDot(indicator: model.platformStatus?.status.indicator)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.hasToken ? model.scopeDisplayName : "Vercel Status")
+                    .font(.headline)
+                HStack(spacing: 6) {
+                    if let plan = model.planName {
+                        Text(plan)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    Text(model.platformStatus?.status.description ?? "Checking platform status…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+            if model.isRefreshing {
+                ProgressView().controlSize(.small)
+            } else {
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help(model.lastRefresh.map { "Updated \(Formatting.relativeString($0))" } ?? "Refresh")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var onboarding: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Connect your Vercel account")
+                .font(.headline)
+            Text("Create an access token at vercel.com/account/tokens and paste it into Settings. The token is stored in your Keychain.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Open Settings…") { showSettings() }
+                    .keyboardShortcut(",")
+                Button("Create Token") { openURL(URL(string: "https://vercel.com/account/tokens")!) }
+            }
+            if !model.messages.isEmpty {
+                Divider()
+                MessagesSection()
+            }
+        }
+        .padding(12)
+    }
+
+    private var footer: some View {
+        HStack {
+            Button("Settings…") { showSettings() }
+                .keyboardShortcut(",")
+            Button("Dashboard") {
+                let slug = model.selectedTeam?.slug ?? model.user?.username
+                let url = slug.map { "https://vercel.com/\($0)" } ?? "https://vercel.com/dashboard"
+                openURL(URL(string: url)!)
+            }
+            Spacer()
+            if let last = model.lastRefresh {
+                Text(Formatting.relativeString(last))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func showSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
+    }
+}
+
+struct PlatformStatusDot: View {
+    let indicator: String?
+
+    var color: Color {
+        switch indicator {
+        case "none": return .green
+        case "minor": return .yellow
+        case "major": return .orange
+        case "critical": return .red
+        case "maintenance": return .blue
+        default: return .gray
+        }
+    }
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 10, height: 10)
+            .help("Vercel platform status")
+    }
+}
+
+struct SectionHeader: View {
+    let title: String
+    var trailing: String? = nil
+
+    var body: some View {
+        HStack {
+            Text(title.uppercased())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Spacer()
+            if let trailing {
+                Text(trailing)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+}

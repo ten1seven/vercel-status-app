@@ -1,0 +1,42 @@
+name: VercelStatus
+options:
+  bundleIdPrefix: com.jeremyfields
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+    SWIFT_STRICT_CONCURRENCY: minimal
+targets:
+  VercelStatus:
+    type: application
+    platform: macOS
+    sources:
+      - path: VercelStatus
+        excludes:
+          - "Info.plist"
+    info:
+      path: VercelStatus/Info.plist
+      properties:
+        CFBundleDisplayName: Vercel Status
+        CFBundleName: VercelStatus
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSMinimumSystemVersion: "14.0"
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: ""
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jeremyfields.VercelStatus
+        PRODUCT_NAME: VercelStatus
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_PREVIEWS: YES
+        INFOPLIST_KEY_LSUIElement: YES
