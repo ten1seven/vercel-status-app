@@ -114,11 +114,11 @@ final class AppModel {
         """.utf8)).deployments
         latestProduction = deployments.first
         recentDeployments = deployments
-        let cycle = BillingCycle.fromDay(18)
+        let cycle = BillingCycle.fromDay(19)
         billingCycle = cycle
         usage = UsageSummary(
             periodStart: cycle.start, periodEnd: cycle.end,
-            amountDue: 20.0, usageValue: 7.71, creditsApplied: 7.71,
+            amountDue: 0, usageValue: 7.71, creditsApplied: 0, subscriptionFees: 5.83,
             rows: [
                 UsageRow(serviceName: "Build CPU Minutes", quantity: 884, unit: "minutes", usageValue: 6.19, billed: 0),
                 UsageRow(serviceName: "ISR Writes", quantity: 152_000, unit: "writes", usageValue: 0.61, billed: 0),

@@ -248,6 +248,7 @@ struct FocusCharge: Decodable {
     let pricingQuantity: Double?
     let pricingUnit: String?
     let serviceName: String
+    let serviceCategory: String?
     let skuId: String?
     let tags: [String: String]?
 
@@ -262,12 +263,17 @@ struct FocusCharge: Decodable {
         case pricingQuantity = "PricingQuantity"
         case pricingUnit = "PricingUnit"
         case serviceName = "ServiceName"
+        case serviceCategory = "ServiceCategory"
         case skuId = "SkuId"
         case tags = "Tags"
     }
 
     /// Value of the usage before credits: effective cost, falling back to billed cost.
     var usageValue: Double { max(effectiveCost ?? 0, billedCost) }
+
+    /// Plan fees and seats are amortized daily as "Usage" rows under this category. They are not
+    /// metered usage and the dashboard does not count them against the included credit.
+    var isSubscriptionFee: Bool { serviceCategory == "Subscription Licenses" }
 }
 
 /// One row of `GET /v1/billing/contract-commitments` (FOCUS v1.3 JSONL).
@@ -347,11 +353,13 @@ struct UsageSummary: Hashable {
     let periodEnd: Date
     /// Sum of BilledCost over every charge in the window (includes platform fees and credits).
     let amountDue: Double
-    /// Value of all metered usage before credits (EffectiveCost of Usage rows). This is what the
-    /// dashboard shows as "Included Credit $x / $20".
+    /// Value of all metered usage before credits (EffectiveCost of Usage rows, excluding plan and
+    /// seat fees). This is what the dashboard shows as "Included Credit $x / $20".
     let usageValue: Double
     /// Credits applied this period, as a positive number (from Credit rows).
     let creditsApplied: Double
+    /// Amortized plan and seat fees in the window (ServiceCategory "Subscription Licenses").
+    let subscriptionFees: Double
     let rows: [UsageRow]
     let fetchedAt: Date
 
@@ -363,6 +371,7 @@ struct UsageSummary: Hashable {
         var amountDue = 0.0
         var usageValue = 0.0
         var credits = 0.0
+        var fees = 0.0
         for charge in charges {
             amountDue += charge.billedCost
             if charge.chargeCategory == "Credit" {
@@ -370,6 +379,10 @@ struct UsageSummary: Hashable {
                 continue
             }
             guard charge.chargeCategory == "Usage" else { continue }
+            if charge.isSubscriptionFee {
+                fees += charge.usageValue
+                continue
+            }
             usageValue += charge.usageValue
             let key = charge.serviceName + "|" + (charge.consumedUnit ?? "")
             var entry = grouped[key] ?? (nil, charge.consumedUnit, 0, 0)
@@ -386,7 +399,8 @@ struct UsageSummary: Hashable {
             return (a.quantity ?? 0) > (b.quantity ?? 0)
         }
         return UsageSummary(periodStart: periodStart, periodEnd: periodEnd, amountDue: amountDue,
-                            usageValue: usageValue, creditsApplied: credits, rows: rows, fetchedAt: Date())
+                            usageValue: usageValue, creditsApplied: credits, subscriptionFees: fees,
+                            rows: rows, fetchedAt: Date())
     }
 }
 
@@ -419,17 +433,17 @@ enum HobbyAllotments {
     static let all: [Allotment] = [
         Allotment(keywords: ["fast data transfer"], quantity: 100, unit: "GB"),
         Allotment(keywords: ["fast origin transfer"], quantity: 10, unit: "GB"),
-        Allotment(keywords: ["edge request", "cdn request"], quantity: 1_000_000, unit: "requests"),
-        Allotment(keywords: ["invocation"], quantity: 1_000_000, unit: "invocations"),
-        Allotment(keywords: ["active cpu"], quantity: 4, unit: "hours"),
-        Allotment(keywords: ["provisioned memory"], quantity: 360, unit: "GB-hrs"),
-        Allotment(keywords: ["image transformation", "image optimization"], quantity: 5_000, unit: "images"),
-        Allotment(keywords: ["image cache read"], quantity: 300_000, unit: "reads"),
-        Allotment(keywords: ["image cache write"], quantity: 100_000, unit: "writes"),
-        Allotment(keywords: ["config read"], quantity: 100_000, unit: "reads"),
-        Allotment(keywords: ["config write"], quantity: 100, unit: "writes"),
-        Allotment(keywords: ["web analytics"], quantity: 50_000, unit: "events"),
-        Allotment(keywords: ["speed insights"], quantity: 10_000, unit: "events"),
+        Allotment(keywords: ["edge requests", "cdn requests"], quantity: 1_000_000, unit: "requests"),
+        Allotment(keywords: ["function invocations"], quantity: 1_000_000, unit: "invocations"),
+        Allotment(keywords: ["fluid active cpu", "function active cpu"], quantity: 4, unit: "hours"),
+        Allotment(keywords: ["fluid provisioned memory"], quantity: 360, unit: "GB-hrs"),
+        Allotment(keywords: ["image optimization transformation"], quantity: 5_000, unit: "images"),
+        Allotment(keywords: ["image optimization cache reads"], quantity: 300_000, unit: "reads"),
+        Allotment(keywords: ["image optimization cache writes"], quantity: 100_000, unit: "writes"),
+        Allotment(keywords: ["global config reads", "edge config reads"], quantity: 100_000, unit: "reads"),
+        Allotment(keywords: ["global config writes", "edge config writes"], quantity: 100, unit: "writes"),
+        Allotment(keywords: ["web analytics events"], quantity: 50_000, unit: "events"),
+        Allotment(keywords: ["speed insights events"], quantity: 10_000, unit: "events"),
         Allotment(keywords: ["blob storage"], quantity: 1, unit: "GB"),
         Allotment(keywords: ["blob simple"], quantity: 10_000, unit: "operations"),
         Allotment(keywords: ["blob advanced"], quantity: 2_000, unit: "operations"),
@@ -438,7 +452,7 @@ enum HobbyAllotments {
 
     static func allotment(for serviceName: String) -> Allotment? {
         let name = serviceName.lowercased()
-        return all.first { allotment in allotment.keywords.contains { name.contains($0) } }
+        return all.first { allotment in allotment.keywords.contains { name.hasPrefix($0) } }
     }
 }
 

@@ -42,7 +42,7 @@ enum Formatting {
         let f = NumberFormatter()
         f.numberStyle = .currency
         f.currencyCode = "USD"
-        f.maximumFractionDigits = value < 1 && value > 0 ? 4 : 2
+        f.maximumFractionDigits = 2
         return f.string(from: NSNumber(value: value)) ?? String(format: "$%.2f", value)
     }
 
@@ -56,7 +56,21 @@ enum Formatting {
         default: number = value == value.rounded() ? String(format: "%.0f", value) : String(format: "%.2f", value)
         }
         guard let unit, !unit.isEmpty else { return number }
-        return "\(number) \(unit)"
+        return "\(number) \(shortUnit(unit))"
+    }
+
+    /// FOCUS ConsumedUnit values are spelled out ("gigabyte-hour"); abbreviate the common ones.
+    static func shortUnit(_ unit: String) -> String {
+        switch unit.lowercased() {
+        case "gigabyte", "gigabytes", "gb": return "GB"
+        case "gigabyte-hour", "gigabyte-hours", "gb-hrs": return "GB-hr"
+        case "gigabyte-month": return "GB-mo"
+        case "byte", "bytes": return "B"
+        case "hour", "hours": return "hr"
+        case "minute", "minutes": return "min"
+        case "second", "seconds": return "s"
+        default: return unit.lowercased()
+        }
     }
 
     /// Vercel billing periods are calendar months aligned to Los Angeles time (see `vercel usage`).

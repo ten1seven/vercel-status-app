@@ -16,7 +16,11 @@ struct UsageSection: View {
                 }
 
                 HStack {
-                    Label("On-demand charges \(Formatting.currency(model.onDemandCharges))", systemImage: "creditcard")
+                    Label("On-demand \(Formatting.currency(model.onDemandCharges))", systemImage: "creditcard")
+                    if usage.subscriptionFees > 0 {
+                        Text("· plan & seats \(Formatting.currency(usage.subscriptionFees))")
+                            .help("Amortized subscription fees so far this cycle. Not counted against the credit.")
+                    }
                     if let cycle = model.billingCycle, cycle.source == "calendar month" {
                         Text("· cycle not detected")
                             .help("Set the billing cycle start day in Settings to match Vercel.")

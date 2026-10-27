@@ -78,7 +78,7 @@ struct VercelAPI {
         }
     }
 
-    private func getData(_ path: String, query: [String: String?]) async throws -> Data {
+    func getData(_ path: String, query: [String: String?]) async throws -> Data {
         var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { key, value -> URLQueryItem? in
             guard let value, !value.isEmpty else { return nil }

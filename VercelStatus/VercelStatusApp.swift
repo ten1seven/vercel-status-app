@@ -5,6 +5,7 @@ struct VercelStatusApp: App {
     @State private var model = AppModel()
 
     init() {
+        Diagnostics.runIfRequested()
         Snapshot.runIfRequested()
     }
 
