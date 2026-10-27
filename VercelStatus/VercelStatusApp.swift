@@ -24,12 +24,15 @@ struct MenuBarLabel: View {
     let model: AppModel
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             Image(systemName: model.menuBarSymbol)
-            if model.showStatusText, let text = model.menuBarText {
-                Text(text)
-                    .font(.system(size: 12, weight: .medium))
-                    .monospacedDigit()
+            if let metric = model.primaryMetric {
+                Image(nsImage: GaugeStyle.menuBarImage(fraction: metric.fraction))
+                if model.showPercentInMenuBar {
+                    Text(Formatting.percent(metric.rawFraction))
+                        .font(.system(size: 12, weight: .medium))
+                        .monospacedDigit()
+                }
             }
         }
     }

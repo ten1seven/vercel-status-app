@@ -238,6 +238,8 @@ struct FocusCharge: Decodable {
     let chargePeriodEnd: String
     let consumedQuantity: Double?
     let consumedUnit: String?
+    let pricingQuantity: Double?
+    let pricingUnit: String?
     let serviceName: String
     let skuId: String?
     let tags: [String: String]?
@@ -250,17 +252,25 @@ struct FocusCharge: Decodable {
         case chargePeriodEnd = "ChargePeriodEnd"
         case consumedQuantity = "ConsumedQuantity"
         case consumedUnit = "ConsumedUnit"
+        case pricingQuantity = "PricingQuantity"
+        case pricingUnit = "PricingUnit"
         case serviceName = "ServiceName"
         case skuId = "SkuId"
         case tags = "Tags"
     }
+
+    /// Value of the usage before credits: effective cost, falling back to billed cost.
+    var usageValue: Double { max(effectiveCost ?? 0, billedCost) }
 }
 
 struct UsageRow: Identifiable, Hashable {
     let serviceName: String
     let quantity: Double?
     let unit: String?
-    let cost: Double
+    /// Value of the usage before credits are applied.
+    let usageValue: Double
+    /// What is actually invoiced for this service.
+    let billed: Double
 
     var id: String { serviceName + (unit ?? "") }
 }
@@ -268,34 +278,96 @@ struct UsageRow: Identifiable, Hashable {
 struct UsageSummary: Hashable {
     let periodStart: Date
     let periodEnd: Date
-    let totalBilled: Double
-    let usageCost: Double
+    /// Sum of BilledCost over every charge: the amount due so far.
+    let amountDue: Double
+    /// Value of all metered usage before credits (EffectiveCost of Usage rows).
+    let usageValue: Double
+    /// Credits applied this period, as a positive number (from Credit rows).
+    let creditsApplied: Double
     let rows: [UsageRow]
     let fetchedAt: Date
 
     static func build(from charges: [FocusCharge], periodStart: Date, periodEnd: Date) -> UsageSummary {
-        var grouped: [String: (quantity: Double?, unit: String?, cost: Double)] = [:]
-        var totalBilled = 0.0
-        var usageCost = 0.0
+        var grouped: [String: (quantity: Double?, unit: String?, usageValue: Double, billed: Double)] = [:]
+        var amountDue = 0.0
+        var usageValue = 0.0
+        var credits = 0.0
         for charge in charges {
-            totalBilled += charge.billedCost
+            amountDue += charge.billedCost
+            if charge.chargeCategory == "Credit" {
+                credits += abs(min(charge.billedCost, charge.effectiveCost ?? 0))
+                continue
+            }
             guard charge.chargeCategory == "Usage" else { continue }
-            usageCost += charge.billedCost
+            usageValue += charge.usageValue
             let key = charge.serviceName + "|" + (charge.consumedUnit ?? "")
-            var entry = grouped[key] ?? (nil, charge.consumedUnit, 0)
+            var entry = grouped[key] ?? (nil, charge.consumedUnit, 0, 0)
             if let q = charge.consumedQuantity { entry.quantity = (entry.quantity ?? 0) + q }
-            entry.cost += charge.billedCost
+            entry.usageValue += charge.usageValue
+            entry.billed += charge.billedCost
             grouped[key] = entry
         }
         let rows = grouped.map { key, value in
             UsageRow(serviceName: String(key.split(separator: "|", omittingEmptySubsequences: false).first ?? ""),
-                     quantity: value.quantity, unit: value.unit, cost: value.cost)
+                     quantity: value.quantity, unit: value.unit, usageValue: value.usageValue, billed: value.billed)
         }.sorted { a, b in
-            if a.cost != b.cost { return a.cost > b.cost }
+            if a.usageValue != b.usageValue { return a.usageValue > b.usageValue }
             return (a.quantity ?? 0) > (b.quantity ?? 0)
         }
-        return UsageSummary(periodStart: periodStart, periodEnd: periodEnd, totalBilled: totalBilled,
-                            usageCost: usageCost, rows: rows, fetchedAt: Date())
+        return UsageSummary(periodStart: periodStart, periodEnd: periodEnd, amountDue: amountDue,
+                            usageValue: usageValue, creditsApplied: credits, rows: rows, fetchedAt: Date())
+    }
+}
+
+/// A "used vs. limit" gauge shown as a progress bar.
+struct UsageMetric: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let used: Double
+    let limit: Double?
+    let usedLabel: String
+    let limitLabel: String?
+    let resetDate: Date?
+
+    var fraction: Double {
+        guard let limit, limit > 0 else { return 0 }
+        return min(1, used / limit)
+    }
+
+    /// Fraction uncapped, so 150% can be reported as such.
+    var rawFraction: Double {
+        guard let limit, limit > 0 else { return 0 }
+        return used / limit
+    }
+}
+
+/// Included monthly allotments for Hobby teams (vercel.com/docs/pricing). Pro teams get a usage credit instead.
+enum HobbyAllotments {
+    struct Allotment { let keywords: [String]; let quantity: Double; let unit: String }
+
+    static let all: [Allotment] = [
+        Allotment(keywords: ["fast data transfer"], quantity: 100, unit: "GB"),
+        Allotment(keywords: ["fast origin transfer"], quantity: 10, unit: "GB"),
+        Allotment(keywords: ["edge request", "cdn request"], quantity: 1_000_000, unit: "requests"),
+        Allotment(keywords: ["invocation"], quantity: 1_000_000, unit: "invocations"),
+        Allotment(keywords: ["active cpu"], quantity: 4, unit: "hours"),
+        Allotment(keywords: ["provisioned memory"], quantity: 360, unit: "GB-hrs"),
+        Allotment(keywords: ["image transformation", "image optimization"], quantity: 5_000, unit: "images"),
+        Allotment(keywords: ["image cache read"], quantity: 300_000, unit: "reads"),
+        Allotment(keywords: ["image cache write"], quantity: 100_000, unit: "writes"),
+        Allotment(keywords: ["config read"], quantity: 100_000, unit: "reads"),
+        Allotment(keywords: ["config write"], quantity: 100, unit: "writes"),
+        Allotment(keywords: ["web analytics"], quantity: 50_000, unit: "events"),
+        Allotment(keywords: ["speed insights"], quantity: 10_000, unit: "events"),
+        Allotment(keywords: ["blob storage"], quantity: 1, unit: "GB"),
+        Allotment(keywords: ["blob simple"], quantity: 10_000, unit: "operations"),
+        Allotment(keywords: ["blob advanced"], quantity: 2_000, unit: "operations"),
+        Allotment(keywords: ["blob data transfer"], quantity: 10, unit: "GB"),
+    ]
+
+    static func allotment(for serviceName: String) -> Allotment? {
+        let name = serviceName.lowercased()
+        return all.first { allotment in allotment.keywords.contains { name.contains($0) } }
     }
 }
 

@@ -2,10 +2,10 @@
 
 A macOS menu bar app that shows the state of your Vercel account at a glance:
 
+- **Usage gauge in the menu bar**: a small progress bar (plus optional percentage) tracking how much of your monthly usage credit you've consumed this billing period. It turns into a warning sign once the limit is exceeded or Vercel has a major incident.
+- **Usage** in the dropdown: large gauges for the $20 Pro monthly credit and your spend-management limit with "resets in" countdowns, the amount due so far, and per-service bars (Hobby teams see each resource against its included allotment).
 - **Deployment status** of a selected project: latest production deployment (state, commit, branch, author, build time) plus recent preview deployments, with links to visit or inspect.
-- **Usage** for the current billing month: total billed, metered usage cost, and a per-service breakdown (data transfer, function invocations, etc.).
-- **Messages**: active Vercel platform incidents and scheduled maintenance, account restrictions, failed deployments for the selected project, and any API errors.
-- The menu bar icon reflects the current production deployment (outline while building, warning sign on error) and can show the status text next to it.
+- **Messages**: active Vercel platform incidents and scheduled maintenance, usage warnings at 75% and over, account restrictions, failed deployments for the selected project, and any API errors.
 - Optional macOS notifications when a production deployment finishes or fails, and launch at login.
 
 Built with SwiftUI (`MenuBarExtra`) for macOS 14+. No third-party dependencies.
@@ -33,6 +33,7 @@ To keep the app around, copy `VercelStatus.app` into `/Applications` before enab
 1. Create an access token at <https://vercel.com/account/tokens>. Scope it to the team you want to watch, or to your whole account.
 2. Click the triangle in the menu bar, open **Settings…**, and paste the token. It is stored in the macOS Keychain, never in plain text.
 3. Pick the **account or team** scope and the **project** to track.
+4. Under **Usage limits**, confirm the monthly credit ($20 on Pro) and set the spend limit to match your Spend Management threshold in Vercel (defaults to $200). Either can be set to 0 to hide its gauge.
 
 ## Vercel API endpoints used
 
@@ -48,6 +49,7 @@ To keep the app around, copy `VercelStatus.app` into `/Applications` before enab
 ### Limitations worth knowing
 
 - **Usage is team-scoped.** Vercel's billing charges endpoint only works for a team, and only for roles that can see billing (Owner, Member, Developer, Security, Billing, Enterprise Viewer). Personal scope shows a note instead. If your token or role can't read billing, the app says so rather than failing.
+- **Limits are configured, not fetched.** Vercel doesn't expose the credit or spend-management thresholds through the API, so the app uses the documented $20 Pro credit and the $200 default alert, both editable in Settings. Usage value is the sum of `EffectiveCost` over `Usage` rows, the same numbers `vercel usage` prints. Billing periods follow Vercel's convention of calendar months in Los Angeles time.
 - **Dashboard notifications are not exposed by the REST API.** Vercel has no public endpoint for the bell-icon inbox, so the Messages section is built from the public status page, account flags returned by `/v2/user`, and failed deployments of the selected project.
 - The app polls every 60 seconds by default (configurable), and every 10 seconds while a build is in progress.
 
@@ -63,5 +65,6 @@ VercelStatus/
   Services/Keychain.swift   Token storage
   State/AppModel.swift      Observable state, polling, notifications, launch at login
   State/Formatting.swift    Date, duration, currency and quantity formatting
+  Views/GaugeViews.swift    Progress bars and the menu bar gauge image
   Views/                    Menu, sections, and settings
 ```

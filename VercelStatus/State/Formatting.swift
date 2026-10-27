@@ -59,13 +59,31 @@ enum Formatting {
         return "\(number) \(unit)"
     }
 
-    static func monthRange(containing date: Date = Date()) -> (start: Date, end: Date) {
+    /// Vercel billing periods are calendar months aligned to Los Angeles time (see `vercel usage`).
+    static func billingPeriod(containing date: Date = Date()) -> (start: Date, end: Date) {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
         let components = calendar.dateComponents([.year, .month], from: date)
         let start = calendar.date(from: components)!
         let end = calendar.date(byAdding: .month, value: 1, to: start)!
         return (start, end)
+    }
+
+    /// "4 days 3 hr", "5 hr 12 min", "40 min"
+    static func countdown(to date: Date, from now: Date = Date()) -> String {
+        let seconds = max(0, Int(date.timeIntervalSince(now)))
+        let days = seconds / 86_400
+        let hours = (seconds % 86_400) / 3_600
+        let minutes = (seconds % 3_600) / 60
+        if days > 0 { return hours > 0 ? "\(days) day\(days == 1 ? "" : "s") \(hours) hr" : "\(days) day\(days == 1 ? "" : "s")" }
+        if hours > 0 { return minutes > 0 ? "\(hours) hr \(minutes) min" : "\(hours) hr" }
+        return "\(max(1, minutes)) min"
+    }
+
+    static func percent(_ fraction: Double) -> String {
+        let value = fraction * 100
+        if value > 0 && value < 1 { return "<1%" }
+        return "\(Int(value.rounded()))%"
     }
 
     static func shortDate(_ date: Date) -> String {

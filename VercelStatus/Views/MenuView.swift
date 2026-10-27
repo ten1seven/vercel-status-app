@@ -11,23 +11,23 @@ struct MenuView: View {
             Divider()
             if model.hasToken {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        DeploymentSection()
-                        Divider()
+                    VStack(alignment: .leading, spacing: 16) {
                         UsageSection()
+                        Divider()
+                        DeploymentSection()
                         Divider()
                         MessagesSection()
                     }
-                    .padding(12)
+                    .padding(14)
                 }
-                .frame(maxHeight: 560)
+                .frame(maxHeight: 820)
             } else {
                 onboarding
             }
             Divider()
             footer
         }
-        .frame(width: 360)
+        .frame(width: 380)
     }
 
     private var header: some View {

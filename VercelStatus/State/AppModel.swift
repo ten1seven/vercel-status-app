@@ -21,8 +21,16 @@ final class AppModel {
     var refreshInterval: Int {
         didSet { defaults.set(refreshInterval, forKey: "refreshInterval") }
     }
-    var showStatusText: Bool {
-        didSet { defaults.set(showStatusText, forKey: "showStatusText") }
+    var showPercentInMenuBar: Bool {
+        didSet { defaults.set(showPercentInMenuBar, forKey: "showPercentInMenuBar") }
+    }
+    /// Monthly usage credit in USD. Pro teams include $20; set to 0 to hide the gauge.
+    var creditBudget: Double {
+        didSet { defaults.set(creditBudget, forKey: "creditBudget") }
+    }
+    /// Spend-management threshold in USD. 0 hides the gauge.
+    var spendLimit: Double {
+        didSet { defaults.set(spendLimit, forKey: "spendLimit") }
     }
     var notifyOnDeploymentChange: Bool {
         didSet {
@@ -36,6 +44,8 @@ final class AppModel {
 
     /// Empty string means the personal (user) scope.
     static let personalScope = ""
+    static let defaultCredit = 20.0
+    static let defaultSpendLimit = 200.0
 
     // MARK: Live data
 
@@ -66,7 +76,9 @@ final class AppModel {
         selectedProjectId = defaults.string(forKey: "selectedProjectId") ?? ""
         let interval = defaults.integer(forKey: "refreshInterval")
         refreshInterval = interval == 0 ? 60 : interval
-        showStatusText = defaults.object(forKey: "showStatusText") as? Bool ?? true
+        showPercentInMenuBar = defaults.object(forKey: "showPercentInMenuBar") as? Bool ?? true
+        creditBudget = defaults.object(forKey: "creditBudget") as? Double ?? AppModel.defaultCredit
+        spendLimit = defaults.object(forKey: "spendLimit") as? Double ?? AppModel.defaultSpendLimit
         notifyOnDeploymentChange = defaults.object(forKey: "notifyOnDeploymentChange") as? Bool ?? true
         launchAtLogin = SMAppService.mainApp.status == .enabled
         if notifyOnDeploymentChange { requestNotificationPermission() }
@@ -85,31 +97,71 @@ final class AppModel {
     }
 
     var planName: String? {
-        if let plan = selectedTeam?.plan { return plan.capitalized }
-        return nil
+        selectedTeam?.plan.map { $0.capitalized }
+    }
+
+    var isHobbyPlan: Bool { selectedTeam?.plan?.lowercased() == "hobby" }
+
+    var billingPeriodEnd: Date { usage?.periodEnd ?? Formatting.billingPeriod().end }
+
+    /// Account-level gauges: credit and spend limit.
+    var usageMetrics: [UsageMetric] {
+        guard let usage else { return [] }
+        var metrics: [UsageMetric] = []
+        if creditBudget > 0 && !isHobbyPlan {
+            metrics.append(UsageMetric(
+                id: "credit", title: "Monthly Credit",
+                used: usage.usageValue, limit: creditBudget,
+                usedLabel: Formatting.currency(usage.usageValue),
+                limitLabel: "of \(Formatting.currency(creditBudget)) credit",
+                resetDate: usage.periodEnd))
+        }
+        if spendLimit > 0 {
+            metrics.append(UsageMetric(
+                id: "spend", title: "Spend Limit",
+                used: usage.amountDue, limit: spendLimit,
+                usedLabel: Formatting.currency(usage.amountDue),
+                limitLabel: "of \(Formatting.currency(spendLimit)) limit",
+                resetDate: usage.periodEnd))
+        }
+        return metrics
+    }
+
+    /// Per-service gauges: Hobby included allotments, or share of the credit for paid plans.
+    var serviceMetrics: [UsageMetric] {
+        guard let usage else { return [] }
+        return usage.rows.map { row in
+            if isHobbyPlan, let quantity = row.quantity, let allotment = HobbyAllotments.allotment(for: row.serviceName) {
+                return UsageMetric(
+                    id: "svc-" + row.id, title: row.serviceName,
+                    used: quantity, limit: allotment.quantity,
+                    usedLabel: Formatting.quantity(quantity, unit: row.unit ?? allotment.unit),
+                    limitLabel: "of \(Formatting.quantity(allotment.quantity, unit: allotment.unit))",
+                    resetDate: usage.periodEnd)
+            }
+            let limit = creditBudget > 0 && !isHobbyPlan ? creditBudget : nil
+            return UsageMetric(
+                id: "svc-" + row.id, title: row.serviceName,
+                used: row.usageValue, limit: limit,
+                usedLabel: row.quantity.map { Formatting.quantity($0, unit: row.unit) } ?? Formatting.currency(row.usageValue),
+                limitLabel: Formatting.currency(row.usageValue),
+                resetDate: usage.periodEnd)
+        }
+    }
+
+    /// What the menu bar gauge tracks.
+    var primaryMetric: UsageMetric? {
+        if let first = usageMetrics.first { return first }
+        return serviceMetrics.filter { $0.limit != nil }.max { $0.rawFraction < $1.rawFraction }
     }
 
     var menuBarSymbol: String {
         guard hasToken else { return "triangle" }
-        if let status = platformStatus?.status.indicator, status == "major" || status == "critical" {
+        if let indicator = platformStatus?.status.indicator, indicator == "major" || indicator == "critical" {
             return "exclamationmark.triangle.fill"
         }
-        switch latestProduction?.readyState {
-        case .error?: return "exclamationmark.triangle.fill"
-        case .building?, .initializing?, .queued?: return "triangle"
-        default: return "triangle.fill"
-        }
-    }
-
-    var menuBarText: String? {
-        guard hasToken, let deployment = latestProduction else { return nil }
-        switch deployment.readyState {
-        case .ready: return nil
-        case .building, .initializing, .queued:
-            if let duration = deployment.duration { return "\(deployment.readyState.title) \(Formatting.duration(duration))" }
-            return deployment.readyState.title
-        default: return deployment.readyState.title
-        }
+        if let metric = primaryMetric, metric.rawFraction >= 1 { return "exclamationmark.triangle.fill" }
+        return "triangle.fill"
     }
 
     var hasActiveBuild: Bool {
@@ -135,7 +187,7 @@ final class AppModel {
 
     func currentToken() -> String? { Keychain.readToken() }
 
-    // MARK: Refresh
+    // MARK: Selection
 
     /// Called from the UI. Empty string selects the personal scope.
     func selectScope(_ id: String) {
@@ -158,6 +210,8 @@ final class AppModel {
         lastNotifiedKey = nil
         Task { await refreshDeployments() }
     }
+
+    // MARK: Refresh
 
     func startPolling() {
         pollTask?.cancel()
@@ -266,12 +320,12 @@ final class AppModel {
             usageNote = "Usage is reported per team. Pick a team scope in Settings."
             return
         }
-        let range = Formatting.monthRange()
-        let end = min(range.end, Date().addingTimeInterval(86_400))
+        let period = Formatting.billingPeriod()
         do {
-            let charges = try await api.charges(teamId: scopeId, from: range.start, to: end)
-            usage = UsageSummary.build(from: charges, periodStart: range.start, periodEnd: range.end)
-            usageNote = charges.isEmpty ? "No usage charges recorded yet this month." : nil
+            // Same window as `vercel usage`: start of the billing month (LA time) through now.
+            let charges = try await api.charges(teamId: scopeId, from: period.start, to: Date())
+            usage = UsageSummary.build(from: charges, periodStart: period.start, periodEnd: period.end)
+            usageNote = charges.isEmpty ? "No usage recorded yet this billing period." : nil
         } catch let error as VercelAPIError where error.statusCode == 403 {
             usage = nil
             usageNote = "Billing data isn't available for this token or team role."
@@ -308,6 +362,17 @@ final class AppModel {
                     date: when ?? Formatting.parseISO(maintenance.updatedAt),
                     url: maintenance.shortlink.flatMap(URL.init(string:))))
             }
+        }
+
+        for metric in usageMetrics where metric.rawFraction >= 0.75 {
+            let over = metric.rawFraction >= 1
+            result.append(StatusMessage(
+                id: "usage-\(metric.id)",
+                kind: .account,
+                title: over ? "\(metric.title) exceeded" : "\(metric.title) at \(Formatting.percent(metric.rawFraction))",
+                detail: "\(metric.usedLabel) \(metric.limitLabel ?? "") · resets in \(Formatting.countdown(to: metric.resetDate ?? billingPeriodEnd))",
+                date: nil,
+                url: selectedTeam.map { URL(string: "https://vercel.com/\($0.slug)/~/usage")! }))
         }
 
         if let block = user?.softBlock {

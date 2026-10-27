@@ -67,6 +67,18 @@ struct SettingsView: View {
                 .disabled(!model.hasToken || model.projects.isEmpty)
             }
 
+            Section("Usage limits") {
+                TextField("Monthly credit (USD)", value: $model.creditBudget, format: .currency(code: "USD"))
+                Text("Pro teams include $20 of usage credit each month. Set to 0 to hide the credit gauge.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Spend limit (USD)", value: $model.spendLimit, format: .currency(code: "USD"))
+                Text("Match your Spend Management threshold in Vercel (default $200). Set to 0 to hide.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Show usage percentage next to the menu bar gauge", isOn: $model.showPercentInMenuBar)
+            }
+
             Section("Behavior") {
                 Picker("Refresh every", selection: $model.refreshInterval) {
                     Text("30 seconds").tag(30)
@@ -80,7 +92,6 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Toggle("Show deployment status in the menu bar", isOn: $model.showStatusText)
                 Toggle("Notify when a production deployment finishes", isOn: $model.notifyOnDeploymentChange)
                 Toggle("Launch at login", isOn: $model.launchAtLogin)
                 if let error = model.launchAtLoginError {
@@ -89,7 +100,7 @@ struct SettingsView: View {
             }
 
             Section("About") {
-                Text("Usage comes from Vercel's billing charges API (team scopes only). Messages combine Vercel platform incidents, account alerts, and failed deployments for the selected project.")
+                Text("Usage comes from Vercel's billing charges API (team scopes only), the same data as `vercel usage`. The menu bar gauge tracks the monthly credit, or the spend limit when no credit applies. Messages combine Vercel platform incidents, usage warnings, account alerts, and failed deployments for the selected project.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
