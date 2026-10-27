@@ -49,8 +49,10 @@ struct VercelAPI {
     func charges(teamId: String, from: Date, to: Date) async throws -> [FocusCharge] {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
+        // Charge exports can run to tens of megabytes late in a cycle; allow more time than other calls.
         let data = try await getData("/v1/billing/charges",
-                                     query: ["teamId": teamId, "from": iso.string(from: from), "to": iso.string(from: to)])
+                                     query: ["teamId": teamId, "from": iso.string(from: from), "to": iso.string(from: to)],
+                                     timeout: 90)
         return decodeJSONL(FocusCharge.self, data)
     }
 
@@ -78,7 +80,7 @@ struct VercelAPI {
         }
     }
 
-    func getData(_ path: String, query: [String: String?]) async throws -> Data {
+    func getData(_ path: String, query: [String: String?], timeout: TimeInterval = 20) async throws -> Data {
         var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { key, value -> URLQueryItem? in
             guard let value, !value.isEmpty else { return nil }
@@ -88,7 +90,7 @@ struct VercelAPI {
         var request = URLRequest(url: components.url!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.timeoutInterval = 20
+        request.timeoutInterval = timeout
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {

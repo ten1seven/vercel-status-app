@@ -11,6 +11,17 @@ struct UsageSection: View {
             })
 
             if let usage = model.usage {
+                if let error = model.usageError {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("Couldn't refresh usage. Showing data from \(Formatting.relativeString(usage.fetchedAt)).")
+                            .lineLimit(2)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help(error)
+                }
                 ForEach(model.usageMetrics) { metric in
                     PrimaryGauge(metric: metric)
                 }

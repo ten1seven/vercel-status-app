@@ -60,6 +60,8 @@ final class AppModel {
     var recentDeployments: [Deployment] = []
     var usage: UsageSummary?
     var usageNote: String?
+    /// Set when the most recent usage refresh failed; `usage` then holds the last good data.
+    var usageError: String?
     /// Resolved subscription period; re-resolved once it ends or the scope changes.
     var billingCycle: BillingCycle?
     var platformStatus: StatusPageSummary?
@@ -133,6 +135,7 @@ final class AppModel {
         {"status":{"indicator":"minor","description":"Partial System Outage"},"incidents":[{"id":"i1","name":"Elevated build queue times in iad1","status":"monitoring","impact":"minor","shortlink":"https://stspg.io/x","updated_at":"2026-10-27T12:00:00.000Z","incident_updates":[{"status":"monitoring","body":"A fix has been implemented and we are monitoring the results.","created_at":"2026-10-27T12:00:00.000Z"}]}],"scheduled_maintenances":[],"components":[{"id":"c1","name":"Builds","status":"degraded_performance"}]}
         """#.utf8))
         lastRefresh = Date().addingTimeInterval(-120)
+        usageError = "The request timed out."
         rebuildMessages()
     }
 
@@ -251,6 +254,7 @@ final class AppModel {
         latestProduction = nil
         recentDeployments = []
         usage = nil
+        usageError = nil
         billingCycle = nil
         lastNotifiedKey = nil
         Task { await refresh() }
@@ -371,6 +375,7 @@ final class AppModel {
     private func refreshUsage(api: VercelAPI) async {
         guard !scopeId.isEmpty else {
             usage = nil
+            usageError = nil
             usageNote = "Usage is reported per team. Pick a team scope in Settings."
             return
         }
@@ -379,13 +384,18 @@ final class AppModel {
             billingCycle = cycle
             let charges = try await api.charges(teamId: scopeId, from: cycle.start, to: Date())
             usage = UsageSummary.build(from: charges, periodStart: cycle.start, periodEnd: cycle.end)
+            usageError = nil
             usageNote = charges.isEmpty ? "No usage recorded yet this billing cycle." : nil
-        } catch let error as VercelAPIError where error.statusCode == 403 {
-            usage = nil
-            usageNote = "Billing data isn't available for this token or team role."
         } catch {
-            usage = nil
-            usageNote = "Usage: \(error.localizedDescription)"
+            // Keep whatever we already have; a failed refresh should not blank the UI.
+            let message: String
+            if let apiError = error as? VercelAPIError, apiError.statusCode == 403 {
+                message = "Billing data isn't available for this token or team role."
+            } else {
+                message = error.localizedDescription
+            }
+            usageError = message
+            if usage == nil { usageNote = "Usage: \(message)" }
         }
     }
 

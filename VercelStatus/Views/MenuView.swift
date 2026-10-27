@@ -56,6 +56,11 @@ struct MenuView: View {
                 }
             }
             Spacer()
+            if let error = model.lastError ?? model.usageError, !model.isRefreshing {
+                Image(systemName: "wifi.exclamationmark")
+                    .foregroundStyle(.orange)
+                    .help("Last refresh failed: \(error)")
+            }
             if model.isRefreshing {
                 ProgressView().controlSize(.small)
             } else {
