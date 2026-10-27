@@ -7,7 +7,7 @@ struct UsageSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader(title: "Usage", trailing: model.usage.map {
-                "\(Formatting.shortDate($0.periodStart)) – \(Formatting.shortDate($0.periodEnd.addingTimeInterval(-1)))"
+                "\(Formatting.shortDate($0.periodStart)) – \(Formatting.shortDate($0.periodEnd.addingTimeInterval(-1))) · \(Formatting.countdown(to: $0.periodEnd, style: .days)) left"
             })
 
             if let usage = model.usage {
@@ -16,9 +16,10 @@ struct UsageSection: View {
                 }
 
                 HStack {
-                    Label("Amount due \(Formatting.currency(usage.amountDue))", systemImage: "creditcard")
-                    if usage.creditsApplied > 0 {
-                        Text("· \(Formatting.currency(usage.creditsApplied)) credit applied")
+                    Label("On-demand charges \(Formatting.currency(model.onDemandCharges))", systemImage: "creditcard")
+                    if let cycle = model.billingCycle, cycle.source == "calendar month" {
+                        Text("· cycle not detected")
+                            .help("Set the billing cycle start day in Settings to match Vercel.")
                     }
                     Spacer()
                     if let team = model.selectedTeam {

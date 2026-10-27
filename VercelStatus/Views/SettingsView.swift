@@ -76,6 +76,19 @@ struct SettingsView: View {
                 Text("Match your Spend Management threshold in Vercel (default $200). Set to 0 to hide.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Picker("Billing cycle starts on", selection: $model.billingCycleDay) {
+                    Text("Detect automatically").tag(0)
+                    ForEach(1...28, id: \.self) { day in
+                        Text("Day \(day)").tag(day)
+                    }
+                }
+                .onChange(of: model.billingCycleDay) { _, _ in Task { await model.refresh() } }
+                if let cycle = model.billingCycle {
+                    Text("Current cycle: \(Formatting.shortDate(cycle.start)) – \(Formatting.shortDate(cycle.end.addingTimeInterval(-1))) (from \(cycle.source)). The Usage page in Vercel shows days remaining in your cycle.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle("Show usage percentage next to the menu bar gauge", isOn: $model.showPercentInMenuBar)
             }
 

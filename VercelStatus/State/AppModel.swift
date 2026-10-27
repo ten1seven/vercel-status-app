@@ -32,6 +32,10 @@ final class AppModel {
     var spendLimit: Double {
         didSet { defaults.set(spendLimit, forKey: "spendLimit") }
     }
+    /// Day of month the billing cycle starts (1–28). 0 means detect it from the API.
+    var billingCycleDay: Int {
+        didSet { defaults.set(billingCycleDay, forKey: "billingCycleDay"); billingCycle = nil }
+    }
     var notifyOnDeploymentChange: Bool {
         didSet {
             defaults.set(notifyOnDeploymentChange, forKey: "notifyOnDeploymentChange")
@@ -56,6 +60,8 @@ final class AppModel {
     var recentDeployments: [Deployment] = []
     var usage: UsageSummary?
     var usageNote: String?
+    /// Resolved subscription period; re-resolved once it ends or the scope changes.
+    var billingCycle: BillingCycle?
     var platformStatus: StatusPageSummary?
     var messages: [StatusMessage] = []
 
@@ -79,6 +85,7 @@ final class AppModel {
         showPercentInMenuBar = defaults.object(forKey: "showPercentInMenuBar") as? Bool ?? true
         creditBudget = defaults.object(forKey: "creditBudget") as? Double ?? AppModel.defaultCredit
         spendLimit = defaults.object(forKey: "spendLimit") as? Double ?? AppModel.defaultSpendLimit
+        billingCycleDay = defaults.integer(forKey: "billingCycleDay")
         notifyOnDeploymentChange = defaults.object(forKey: "notifyOnDeploymentChange") as? Bool ?? true
         launchAtLogin = SMAppService.mainApp.status == .enabled
         guard startPolling else { return }
@@ -92,7 +99,7 @@ final class AppModel {
         user = try! JSONDecoder().decode(UserResponse.self, from: Data(#"""
         {"user":{"id":"u1","username":"jeremy","name":"Jeremy Fields","email":"jeremy@example.com","defaultTeamId":"team_1"}}
         """#.utf8)).user
-        teams = [Team(id: "team_1", slug: "viget", name: "Viget", billing: .init(plan: "pro"))]
+        teams = [Team(id: "team_1", slug: "viget", name: "Viget", billing: .init(plan: "pro", period: nil))]
         scopeId = "team_1"
         projects = [Project(id: "prj_1", name: "marketing-site", framework: "nextjs", updatedAt: 1,
                             link: .init(type: "github", org: "viget", repo: "marketing-site", productionBranch: "main"))]
@@ -107,15 +114,19 @@ final class AppModel {
         """.utf8)).deployments
         latestProduction = deployments.first
         recentDeployments = deployments
-        let period = Formatting.billingPeriod()
+        let cycle = BillingCycle.fromDay(18)
+        billingCycle = cycle
         usage = UsageSummary(
-            periodStart: period.start, periodEnd: period.end,
-            amountDue: 20.0, usageValue: 13.42, creditsApplied: 13.42,
+            periodStart: cycle.start, periodEnd: cycle.end,
+            amountDue: 20.0, usageValue: 7.71, creditsApplied: 7.71,
             rows: [
-                UsageRow(serviceName: "Fast Origin Transfer", quantity: 42.1, unit: "GB", usageValue: 6.31, billed: 0),
-                UsageRow(serviceName: "Function Invocations", quantity: 2_400_000, unit: "invocations", usageValue: 3.84, billed: 0),
-                UsageRow(serviceName: "Active CPU", quantity: 11.2, unit: "hours", usageValue: 2.02, billed: 0),
-                UsageRow(serviceName: "Image Transformations", quantity: 18_400, unit: "images", usageValue: 1.25, billed: 0),
+                UsageRow(serviceName: "Build CPU Minutes", quantity: 884, unit: "minutes", usageValue: 6.19, billed: 0),
+                UsageRow(serviceName: "ISR Writes", quantity: 152_000, unit: "writes", usageValue: 0.61, billed: 0),
+                UsageRow(serviceName: "Deployment Storage", quantity: 4.4, unit: "GB", usageValue: 0.44, billed: 0),
+                UsageRow(serviceName: "Fluid Active CPU", quantity: 1.1, unit: "hours", usageValue: 0.16, billed: 0),
+                UsageRow(serviceName: "Fluid Provisioned Memory", quantity: 12, unit: "GB-hrs", usageValue: 0.12, billed: 0),
+                UsageRow(serviceName: "Fast Origin Transfer", quantity: 1.2, unit: "GB", usageValue: 0.06, billed: 0),
+                UsageRow(serviceName: "Function Invocations", quantity: 31_000, unit: "invocations", usageValue: 0.02, billed: 0),
             ],
             fetchedAt: Date())
         platformStatus = try! JSONDecoder().decode(StatusPageSummary.self, from: Data(#"""
@@ -142,7 +153,9 @@ final class AppModel {
 
     var isHobbyPlan: Bool { selectedTeam?.plan?.lowercased() == "hobby" }
 
-    var billingPeriodEnd: Date { usage?.periodEnd ?? Formatting.billingPeriod().end }
+    var billingPeriodEnd: Date { usage?.periodEnd ?? billingCycle?.end ?? Formatting.billingPeriod().end }
+
+    var onDemandCharges: Double { usage?.onDemand(credit: isHobbyPlan ? 0 : creditBudget) ?? 0 }
 
     /// Account-level gauges: credit and spend limit.
     var usageMetrics: [UsageMetric] {
@@ -150,18 +163,18 @@ final class AppModel {
         var metrics: [UsageMetric] = []
         if creditBudget > 0 && !isHobbyPlan {
             metrics.append(UsageMetric(
-                id: "credit", title: "Monthly Credit",
+                id: "credit", title: "Included Credit",
                 used: usage.usageValue, limit: creditBudget,
                 usedLabel: Formatting.currency(usage.usageValue),
-                limitLabel: "of \(Formatting.currency(creditBudget)) credit",
+                limitLabel: "/ \(Formatting.currency(creditBudget))",
                 resetDate: usage.periodEnd))
         }
         if spendLimit > 0 {
             metrics.append(UsageMetric(
-                id: "spend", title: "Spend Limit",
-                used: usage.amountDue, limit: spendLimit,
-                usedLabel: Formatting.currency(usage.amountDue),
-                limitLabel: "of \(Formatting.currency(spendLimit)) limit",
+                id: "spend", title: "On-Demand Spend Limit",
+                used: onDemandCharges, limit: spendLimit,
+                usedLabel: Formatting.currency(onDemandCharges),
+                limitLabel: "/ \(Formatting.currency(spendLimit))",
                 resetDate: usage.periodEnd))
         }
         return metrics
@@ -183,8 +196,8 @@ final class AppModel {
             return UsageMetric(
                 id: "svc-" + row.id, title: row.serviceName,
                 used: row.usageValue, limit: limit,
-                usedLabel: row.quantity.map { Formatting.quantity($0, unit: row.unit) } ?? Formatting.currency(row.usageValue),
-                limitLabel: Formatting.currency(row.usageValue),
+                usedLabel: Formatting.currency(row.usageValue),
+                limitLabel: row.quantity.map { Formatting.quantity($0, unit: row.unit) },
                 resetDate: usage.periodEnd)
         }
     }
@@ -238,6 +251,7 @@ final class AppModel {
         latestProduction = nil
         recentDeployments = []
         usage = nil
+        billingCycle = nil
         lastNotifiedKey = nil
         Task { await refresh() }
     }
@@ -360,12 +374,12 @@ final class AppModel {
             usageNote = "Usage is reported per team. Pick a team scope in Settings."
             return
         }
-        let period = Formatting.billingPeriod()
         do {
-            // Same window as `vercel usage`: start of the billing month (LA time) through now.
-            let charges = try await api.charges(teamId: scopeId, from: period.start, to: Date())
-            usage = UsageSummary.build(from: charges, periodStart: period.start, periodEnd: period.end)
-            usageNote = charges.isEmpty ? "No usage recorded yet this billing period." : nil
+            let cycle = try await resolveBillingCycle(api: api)
+            billingCycle = cycle
+            let charges = try await api.charges(teamId: scopeId, from: cycle.start, to: Date())
+            usage = UsageSummary.build(from: charges, periodStart: cycle.start, periodEnd: cycle.end)
+            usageNote = charges.isEmpty ? "No usage recorded yet this billing cycle." : nil
         } catch let error as VercelAPIError where error.statusCode == 403 {
             usage = nil
             usageNote = "Billing data isn't available for this token or team role."
@@ -373,6 +387,37 @@ final class AppModel {
             usage = nil
             usageNote = "Usage: \(error.localizedDescription)"
         }
+    }
+
+    /// Vercel bills on the team's subscription cycle, not the calendar month. Try, in order: a manual
+    /// day from Settings, the cached cycle, contract commitments, the team's billing period, the period
+    /// of fee/credit rows in recent charges, and finally the calendar month.
+    private func resolveBillingCycle(api: VercelAPI) async throws -> BillingCycle {
+        let now = Date()
+        if billingCycleDay > 0 { return BillingCycle.fromDay(billingCycleDay, now: now) }
+        if let cached = billingCycle, cached.contains(now), cached.source != "calendar month" { return cached }
+
+        if let commitments = try? await api.contractCommitments(teamId: scopeId) {
+            let current = commitments.compactMap { commitment -> BillingCycle? in
+                guard let start = Formatting.parseISO(commitment.periodStart),
+                      let end = Formatting.parseISO(commitment.periodEnd),
+                      start <= now, end > now else { return nil }
+                return BillingCycle(start: start, end: end, source: "contract")
+            }
+            if let cycle = current.max(by: { $0.start < $1.start }) { return cycle }
+        }
+
+        if let period = selectedTeam?.billing?.period, let start = period.start, let end = period.end {
+            let cycle = BillingCycle(start: Date(timeIntervalSince1970: start / 1000),
+                                     end: Date(timeIntervalSince1970: end / 1000), source: "team")
+            if cycle.contains(now) { return cycle }
+        }
+
+        // Look back far enough to catch the platform-fee row that opened the current cycle.
+        let recent = try await api.charges(teamId: scopeId, from: now.addingTimeInterval(-45 * 86_400), to: now)
+        if let cycle = BillingCycle.inferred(from: recent, now: now) { return cycle }
+
+        return BillingCycle.calendarMonth(now: now)
     }
 
     // MARK: Messages

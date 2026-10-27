@@ -69,12 +69,19 @@ enum Formatting {
         return (start, end)
     }
 
-    /// "4 days 3 hr", "5 hr 12 min", "40 min"
-    static func countdown(to date: Date, from now: Date = Date()) -> String {
+    enum CountdownStyle { case full, days }
+
+    /// "4 days 3 hr", "5 hr 12 min", "40 min"; `.days` gives "22 days" / "1 day" / "5 hr".
+    static func countdown(to date: Date, from now: Date = Date(), style: CountdownStyle = .full) -> String {
         let seconds = max(0, Int(date.timeIntervalSince(now)))
         let days = seconds / 86_400
         let hours = (seconds % 86_400) / 3_600
         let minutes = (seconds % 3_600) / 60
+        if style == .days {
+            if days > 0 { return "\(days) day\(days == 1 ? "" : "s")" }
+            if hours > 0 { return "\(hours) hr" }
+            return "\(max(1, minutes)) min"
+        }
         if days > 0 { return hours > 0 ? "\(days) day\(days == 1 ? "" : "s") \(hours) hr" : "\(days) day\(days == 1 ? "" : "s")" }
         if hours > 0 { return minutes > 0 ? "\(hours) hr \(minutes) min" : "\(hours) hr" }
         return "\(max(1, minutes)) min"

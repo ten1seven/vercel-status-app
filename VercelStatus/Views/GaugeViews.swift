@@ -121,21 +121,16 @@ struct ServiceGauge: View {
                     .font(.callout)
                     .lineLimit(1)
                 Spacer()
-                Text(metric.usedLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                if metric.limit != nil {
-                    Text(Formatting.percent(metric.rawFraction))
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                        .frame(minWidth: 36, alignment: .trailing)
-                } else if let label = metric.limitLabel {
+                if let label = metric.limitLabel {
                     Text(label)
-                        .font(.caption.weight(.semibold))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .monospacedDigit()
-                        .frame(minWidth: 36, alignment: .trailing)
                 }
+                Text(metric.usedLabel)
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+                    .frame(minWidth: 52, alignment: .trailing)
             }
             UsageBar(fraction: metric.limit == nil ? 0 : metric.fraction, height: 5)
         }

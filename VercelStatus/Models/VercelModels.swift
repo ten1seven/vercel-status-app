@@ -38,6 +38,13 @@ struct Team: Decodable, Identifiable, Hashable {
 
     struct Billing: Decodable, Hashable {
         let plan: String?
+        /// Not in the public schema, but present on some responses: the current subscription period.
+        let period: Period?
+
+        struct Period: Decodable, Hashable {
+            let start: Double?
+            let end: Double?
+        }
     }
 
     var displayName: String { name?.isEmpty == false ? name! : slug }
@@ -263,6 +270,66 @@ struct FocusCharge: Decodable {
     var usageValue: Double { max(effectiveCost ?? 0, billedCost) }
 }
 
+/// One row of `GET /v1/billing/contract-commitments` (FOCUS v1.3 JSONL).
+struct ContractCommitment: Decodable {
+    let category: String?
+    let cost: Double?
+    let type: String?
+    let periodStart: String
+    let periodEnd: String
+
+    private enum CodingKeys: String, CodingKey {
+        case category = "ContractCommitmentCategory"
+        case cost = "ContractCommitmentCost"
+        case type = "ContractCommitmentType"
+        case periodStart = "ContractCommitmentPeriodStart"
+        case periodEnd = "ContractCommitmentPeriodEnd"
+    }
+}
+
+/// The subscription period usage is measured against. Vercel bills on the team's own cycle,
+/// not the calendar month, so this is resolved from the API where possible.
+struct BillingCycle: Hashable {
+    let start: Date
+    let end: Date
+    /// Where the dates came from, for the UI and for debugging.
+    let source: String
+
+    func contains(_ date: Date) -> Bool { date >= start && date < end }
+
+    /// Most recent cycle starting on `day` of the month (1–28), Los Angeles time.
+    static func fromDay(_ day: Int, now: Date = Date()) -> BillingCycle {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        var components = calendar.dateComponents([.year, .month], from: now)
+        components.day = max(1, min(28, day))
+        var start = calendar.date(from: components)!
+        if start > now { start = calendar.date(byAdding: .month, value: -1, to: start)! }
+        let end = calendar.date(byAdding: .month, value: 1, to: start)!
+        return BillingCycle(start: start, end: end, source: "settings")
+    }
+
+    static func calendarMonth(now: Date = Date()) -> BillingCycle {
+        let period = Formatting.billingPeriod(containing: now)
+        return BillingCycle(start: period.start, end: period.end, source: "calendar month")
+    }
+
+    /// Infer the cycle from charge rows whose period spans weeks (platform fee, credits).
+    static func inferred(from charges: [FocusCharge], now: Date = Date()) -> BillingCycle? {
+        var best: BillingCycle?
+        for charge in charges where charge.chargeCategory == "Purchase" || charge.chargeCategory == "Credit" {
+            guard let start = Formatting.parseISO(charge.chargePeriodStart),
+                  let end = Formatting.parseISO(charge.chargePeriodEnd),
+                  end.timeIntervalSince(start) > 2 * 86_400,
+                  start <= now, end > now else { continue }
+            if best == nil || start > best!.start {
+                best = BillingCycle(start: start, end: end, source: "billing rows")
+            }
+        }
+        return best
+    }
+}
+
 struct UsageRow: Identifiable, Hashable {
     let serviceName: String
     let quantity: Double?
@@ -278,14 +345,18 @@ struct UsageRow: Identifiable, Hashable {
 struct UsageSummary: Hashable {
     let periodStart: Date
     let periodEnd: Date
-    /// Sum of BilledCost over every charge: the amount due so far.
+    /// Sum of BilledCost over every charge in the window (includes platform fees and credits).
     let amountDue: Double
-    /// Value of all metered usage before credits (EffectiveCost of Usage rows).
+    /// Value of all metered usage before credits (EffectiveCost of Usage rows). This is what the
+    /// dashboard shows as "Included Credit $x / $20".
     let usageValue: Double
     /// Credits applied this period, as a positive number (from Credit rows).
     let creditsApplied: Double
     let rows: [UsageRow]
     let fetchedAt: Date
+
+    /// Usage beyond the included credit, which Vercel bills on demand.
+    func onDemand(credit: Double) -> Double { max(0, usageValue - credit) }
 
     static func build(from charges: [FocusCharge], periodStart: Date, periodEnd: Date) -> UsageSummary {
         var grouped: [String: (quantity: Double?, unit: String?, usageValue: Double, billed: Double)] = [:]

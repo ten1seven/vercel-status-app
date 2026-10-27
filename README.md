@@ -54,12 +54,14 @@ This writes `menu.png`, `menubar-label.png`, `settings.png`, and `menu-no-token.
 | Projects | `GET /v10/projects?teamId=` |
 | Deployments | `GET /v7/deployments?projectId=&target=production&limit=1` and `limit=8` |
 | Usage | `GET /v1/billing/charges?teamId=&from=&to=` (FOCUS v1.3 JSONL) |
+| Billing cycle | `GET /v1/billing/contract-commitments?teamId=`, then the team's billing period, then fee/credit rows in the charges |
 | Platform status | `https://www.vercel-status.com/api/v2/summary.json` (public Statuspage API) |
 
 ### Limitations worth knowing
 
 - **Usage is team-scoped.** Vercel's billing charges endpoint only works for a team, and only for roles that can see billing (Owner, Member, Developer, Security, Billing, Enterprise Viewer). Personal scope shows a note instead. If your token or role can't read billing, the app says so rather than failing.
-- **Limits are configured, not fetched.** Vercel doesn't expose the credit or spend-management thresholds through the API, so the app uses the documented $20 Pro credit and the $200 default alert, both editable in Settings. Usage value is the sum of `EffectiveCost` over `Usage` rows, the same numbers `vercel usage` prints. Billing periods follow Vercel's convention of calendar months in Los Angeles time.
+- **Limits are configured, not fetched.** Vercel doesn't expose the credit or spend-management thresholds through the API, so the app uses the documented $20 Pro credit and the $200 default alert, both editable in Settings. Usage value is the sum of `EffectiveCost` over `Usage` rows, which matches the "Included Credit" figure on the dashboard's Usage page. On-demand charges are whatever exceeds the credit.
+- **Billing cycles follow your subscription date, not the calendar month.** The dashboard's "N days remaining in cycle" counts to your renewal date. The app resolves the cycle from the contract-commitments endpoint, an undocumented `billing.period` on the team if present, or the period of the platform-fee and credit rows in recent charges. If none of those work it falls back to the calendar month and flags "cycle not detected"; pick the start day under Settings → Usage limits in that case.
 - **Dashboard notifications are not exposed by the REST API.** Vercel has no public endpoint for the bell-icon inbox, so the Messages section is built from the public status page, account flags returned by `/v2/user`, and failed deployments of the selected project.
 - The app polls every 60 seconds by default (configurable), and every 10 seconds while a build is in progress.
 

@@ -51,14 +51,20 @@ struct VercelAPI {
         iso.formatOptions = [.withInternetDateTime]
         let data = try await getData("/v1/billing/charges",
                                      query: ["teamId": teamId, "from": iso.string(from: from), "to": iso.string(from: to)])
+        return decodeJSONL(FocusCharge.self, data)
+    }
+
+    /// Contract commitments (FOCUS JSONL). Documented as Enterprise-only, but may describe the Pro cycle too.
+    func contractCommitments(teamId: String) async throws -> [ContractCommitment] {
+        let data = try await getData("/v1/billing/contract-commitments", query: ["teamId": teamId])
+        return decodeJSONL(ContractCommitment.self, data)
+    }
+
+    private func decodeJSONL<T: Decodable>(_ type: T.Type, _ data: Data) -> [T] {
         let decoder = JSONDecoder()
-        var charges: [FocusCharge] = []
-        for line in data.split(separator: UInt8(ascii: "\n")) where !line.isEmpty {
-            if let charge = try? decoder.decode(FocusCharge.self, from: Data(line)) {
-                charges.append(charge)
-            }
+        return data.split(separator: UInt8(ascii: "\n")).compactMap { line in
+            line.isEmpty ? nil : try? decoder.decode(T.self, from: Data(line))
         }
-        return charges
     }
 
     // MARK: Transport
