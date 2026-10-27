@@ -95,8 +95,13 @@ struct MenuView: View {
 
     private var footer: some View {
         HStack {
-            Button("Settings…") { showSettings() }
-                .keyboardShortcut(",")
+            Button { showSettings() } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 14, weight: .medium))
+            }
+            .keyboardShortcut(",")
+            .help("Settings")
+            .accessibilityLabel("Settings")
             Button("Dashboard") {
                 let slug = model.selectedTeam?.slug ?? model.user?.username
                 let url = slug.map { "https://vercel.com/\($0)" } ?? "https://vercel.com/dashboard"

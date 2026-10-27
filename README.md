@@ -26,11 +26,19 @@ open build/DerivedData/Build/Products/Release/VercelStatus.app
 
 Or open `VercelStatus.xcodeproj` in Xcode and press Run.
 
+### Install a packaged copy
+
+```bash
+scripts/package.sh
+```
+
+This builds a Release app into `dist/VercelStatus.app` and zips it as `dist/VercelStatus-<version>.zip`. Drag the app into `/Applications` and open it. It is signed with the same development certificate as debug builds, so both share the stored token. To give the app to other people you would sign it with a Developer ID certificate and notarize it; that is not set up here.
+
 ### Code signing
 
 `project.yml` signs with an Apple Development certificate for team `7G49Y875S8`. A real certificate matters here: the Keychain grants access to the stored token based on the app's signing identity, and an ad-hoc signature changes on every build, which makes the token unreadable until you paste it again. If you build on a machine with a different team, change `DEVELOPMENT_TEAM` (find yours with `security find-identity -v -p codesigning`, then read the `OU=` field of the certificate; the ID shown in the certificate's name is not the team ID).
 
-To keep the app around, copy `VercelStatus.app` into `/Applications` before enabling "Launch at login" (the login item points at the app's location on disk).
+"Launch at login" points at the app's location on disk, so enable it from a copy in `/Applications`, not from the build folder.
 
 ### Previewing the UI without a token
 
