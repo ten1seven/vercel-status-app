@@ -11,7 +11,13 @@ enum Snapshot {
         let directory = URL(fileURLWithPath: args[index + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let model = AppModel(startPolling: false)
+        // Sample selections must not leak into the real app settings: use a scratch defaults suite.
+        let suite = "com.jeremyfields.VercelStatus.snapshot"
+        let scratch = UserDefaults(suiteName: suite)!
+        scratch.removePersistentDomain(forName: suite)
+        defer { scratch.removePersistentDomain(forName: suite) }
+
+        let model = AppModel(startPolling: false, defaults: scratch)
         model.loadSampleData()
 
         render(MenuView().environment(model), name: "menu", width: 380, directory: directory)
@@ -24,9 +30,10 @@ enum Snapshot {
             print("usage-card: \(Int(image.size.width))x\(Int(image.size.height)) pt")
         }
 
-        let empty = AppModel(startPolling: false)
+        let empty = AppModel(startPolling: false, defaults: scratch)
         render(MenuView().environment(empty), name: "menu-no-token", width: 380, directory: directory)
 
+        scratch.removePersistentDomain(forName: suite)
         exit(0)
     }
 

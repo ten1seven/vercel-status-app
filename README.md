@@ -47,6 +47,8 @@ The app can render its views with sample data to PNG files, which is handy for c
 
 ```bash
 build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelStatus --snapshot /tmp/vercel-status-snapshots
+
+Snapshot mode uses a scratch `UserDefaults` suite, so the sample team and project it loads never overwrite the app's real settings.
 ```
 
 This writes `menu.png`, `menubar-label.png`, `settings.png`, `usage-card.png` (the shareable image), and `menu-no-token.png`, then exits.

@@ -8,7 +8,8 @@ import ServiceManagement
 final class AppModel {
     // MARK: Persisted settings (UserDefaults / Keychain)
 
-    private let defaults = UserDefaults.standard
+    /// Injectable so debug modes (snapshots) never write sample selections into the user's real settings.
+    private let defaults: UserDefaults
 
     var hasToken: Bool = false
 
@@ -78,7 +79,8 @@ final class AppModel {
 
     // MARK: Init
 
-    init(startPolling: Bool = true) {
+    init(startPolling: Bool = true, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         hasToken = startPolling ? Keychain.readToken() != nil : false
         scopeId = defaults.string(forKey: "scopeId") ?? AppModel.personalScope
         selectedProjectId = defaults.string(forKey: "selectedProjectId") ?? ""
@@ -316,7 +318,22 @@ final class AppModel {
                 errors.append("Account: \(error.localizedDescription)")
             }
 
-            do { teams = try await api.teams() } catch { errors.append("Teams: \(error.localizedDescription)") }
+            do {
+                teams = try await api.teams()
+                // A stored team id that no longer matches (team left, or settings written by another
+                // copy) would strand the UI on an empty scope; fall back to the account default.
+                if !scopeId.isEmpty, !teams.contains(where: { $0.id == scopeId }) {
+                    scopeId = user?.defaultTeamId ?? AppModel.personalScope
+                    projects = []
+                    selectedProjectId = ""
+                    latestProduction = nil
+                    recentDeployments = []
+                    usage = nil
+                    usageError = nil
+                    billingCycle = nil
+                    lastNotifiedKey = nil
+                }
+            } catch { errors.append("Teams: \(error.localizedDescription)") }
 
             do {
                 let fetched = try await api.projects(teamId: scopeId.isEmpty ? nil : scopeId)
