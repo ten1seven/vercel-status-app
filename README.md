@@ -84,10 +84,23 @@ build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelSta
 - **Dashboard notifications are not exposed by the REST API.** Vercel has no public endpoint for the bell-icon inbox, so the Messages section is built from the public status page, account flags returned by `/v2/user`, and failed deployments of the selected project.
 - The app polls every 60 seconds by default (configurable), and every 10 seconds while a build is in progress.
 
+### App icon
+
+The icon is generated, not drawn by hand. `scripts/render-icon.swift` draws the 1024px artwork with CoreGraphics (dark rounded square, white triangle, green usage bar); the asset catalog sizes were produced from it with `sips`. To change the icon, edit the script, then:
+
+```bash
+swiftc -O -o /tmp/render-icon scripts/render-icon.swift && /tmp/render-icon /tmp/icon-1024.png
+```
+
+and resize `/tmp/icon-1024.png` into `VercelStatus/Assets.xcassets/AppIcon.appiconset/` at 16, 32, 64, 128, 256, 512, and 1024 pixels.
+
 ## Project layout
 
 ```
 project.yml                 xcodegen spec (generates VercelStatus.xcodeproj)
+scripts/package.sh          Builds and zips a Release app into dist/
+scripts/render-icon.swift   Draws the app icon artwork
+VercelStatus/Assets.xcassets  App icon set
 VercelStatus/
   VercelStatusApp.swift     App entry: MenuBarExtra + Settings scene
   Models/VercelModels.swift API response models, usage aggregation, message types
