@@ -4,12 +4,33 @@ struct UsageSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
 
+    private var hero: UsageMetric? {
+        model.usageMetrics.first { $0.id == "credit" } ?? model.usageMetrics.first
+    }
+
+    private var spend: UsageMetric? {
+        let metric = model.usageMetrics.first { $0.id == "spend" }
+        return metric?.id == hero?.id ? nil : metric
+    }
+
+    private var accent: Color { CardTheme.accent(for: hero?.rawFraction ?? 0) }
+
+    private func caption(for metric: UsageMetric) -> String {
+        metric.id == "credit" ? "of included credit used" : "of spend limit used"
+    }
+
+    private var servicesTitle: String {
+        if model.isHobbyPlan { return "Included allotments" }
+        return hero?.id == "credit" ? "Top services · share of credit" : "Top services"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                SectionHeader(title: "Usage", trailing: model.usage.map {
-                    "\(Formatting.shortDate($0.periodStart)) – \(Formatting.shortDate($0.periodEnd.addingTimeInterval(-1))) · \(Formatting.countdown(to: $0.periodEnd, style: .days)) left"
-                })
+                CardLabel(model.usage.map {
+                    "Usage · \(Formatting.shortDate($0.periodStart)) – \(Formatting.shortDate($0.periodEnd.addingTimeInterval(-1)))"
+                } ?? "Usage")
+                Spacer()
                 if model.usage != nil {
                     Menu {
                         Button("Save Image…") { UsageCardExporter.save(from: model) }
@@ -17,6 +38,7 @@ struct UsageSection: View {
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(CardTheme.secondary)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
@@ -33,18 +55,48 @@ struct UsageSection: View {
                         Text("Couldn't refresh usage. Showing data from \(Formatting.relativeString(usage.fetchedAt)).")
                             .lineLimit(2)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(CardTheme.secondary)
                     .help(error)
                 }
-                ForEach(model.usageMetrics) { metric in
-                    PrimaryGauge(metric: metric)
+
+                if let hero {
+                    HeroGauge(metric: hero, caption: caption(for: hero), accent: accent)
                 }
 
-                HStack {
-                    Label("On-demand \(Formatting.currency(model.onDemandCharges))", systemImage: "creditcard")
+                HStack(spacing: 10) {
+                    if let spend {
+                        StatTile(title: "On-demand", value: spend.usedLabel,
+                                 detail: "of \(Formatting.currency(spend.limit ?? 0)) limit",
+                                 bar: (spend.fraction, CardTheme.accent(for: spend.rawFraction)))
+                    } else {
+                        StatTile(title: "On-demand", value: Formatting.currency(model.onDemandCharges),
+                                 detail: model.onDemandCharges > 0 ? "beyond credit" : "within credit")
+                    }
+                    StatTile(title: "Metered", value: Formatting.currency(usage.usageValue),
+                             detail: "\(usage.rows.count) service\(usage.rows.count == 1 ? "" : "s")")
+                    StatTile(title: "Days left", value: daysLeft(until: usage.periodEnd),
+                             detail: "resets \(Formatting.shortDate(usage.periodEnd))")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                let services = model.serviceMetrics
+                if services.isEmpty {
+                    Text(model.usageNote ?? "No metered usage yet this period.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(CardTheme.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        CardLabel(servicesTitle)
+                        ForEach(services.prefix(8)) { metric in
+                            ServiceRow(metric: metric, color: model.isHobbyPlan ? nil : accent.opacity(0.9))
+                        }
+                    }
+                }
+
+                HStack(spacing: 4) {
                     if usage.subscriptionFees > 0 {
-                        Text("· plan & seats \(Formatting.currency(usage.subscriptionFees))")
+                        Text("Plan & seats \(Formatting.currency(usage.subscriptionFees)) billed separately")
                             .help("Amortized subscription fees so far this cycle. Not counted against the credit.")
                     }
                     if let cycle = model.billingCycle, cycle.source == "calendar month" {
@@ -54,33 +106,25 @@ struct UsageSection: View {
                     Spacer()
                     if let team = model.selectedTeam {
                         Button("Details") { openURL(URL(string: "https://vercel.com/\(team.slug)/~/usage")!) }
-                            .buttonStyle(.link)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(CardTheme.secondary)
+                            .underline()
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                let services = model.serviceMetrics
-                if services.isEmpty {
-                    Text(model.usageNote ?? "No metered usage yet this period.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(model.isHobbyPlan ? "Included allotments" : "By service")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                        ForEach(services.prefix(8)) { metric in
-                            ServiceGauge(metric: metric)
-                        }
-                    }
-                }
+                .font(.system(size: 11))
+                .foregroundStyle(CardTheme.tertiary)
             } else {
                 Text(model.usageNote ?? (model.isRefreshing ? "Loading usage…" : "Usage unavailable."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(CardTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func daysLeft(until date: Date) -> String {
+        Formatting.countdown(to: date, style: .days)
+            .replacingOccurrences(of: " days", with: "")
+            .replacingOccurrences(of: " day", with: "")
     }
 }

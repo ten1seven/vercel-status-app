@@ -6,52 +6,64 @@ struct MenuView: View {
     @Environment(\.openURL) private var openURL
     @State private var contentHeight: CGFloat = 0
 
+    static let width: CGFloat = 380
     static let maxContentHeight: CGFloat = 820
+
+    private var accent: Color {
+        CardTheme.accent(for: model.primaryMetric?.rawFraction ?? 0)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            Divider()
+            CardHairline()
             if model.hasToken {
                 // A ScrollView inside a MenuBarExtra window gets no height proposal, so measure the
                 // content and size the scroll view to it, capped so very long lists still scroll.
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 18) {
                         UsageSection()
-                        Divider()
+                        CardHairline()
                         DeploymentSection()
-                        Divider()
+                        CardHairline()
                         MessagesSection()
                     }
-                    .padding(14)
+                    .padding(16)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
                 .frame(height: min(max(contentHeight, 1), Self.maxContentHeight))
             } else {
                 onboarding
             }
-            Divider()
+            CardHairline()
             footer
         }
-        .frame(width: 380)
+        .frame(width: Self.width)
+        .background(CardBackground(accent: accent, glowRadius: 420, glowOpacity: 0.2))
+        .environment(\.colorScheme, .dark)
+        .foregroundStyle(CardTheme.primary)
+        .tint(.white)
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            PlatformStatusDot(indicator: model.platformStatus?.status.indicator)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(model.hasToken ? model.scopeDisplayName : "Vercel Status")
-                    .font(.headline)
-                HStack(spacing: 6) {
+        HStack(alignment: .center, spacing: 12) {
+            Triangle()
+                .fill(.white)
+                .frame(width: 18, height: 16)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(model.hasToken ? model.scopeDisplayName : "Vercel Status")
+                        .font(.system(size: 17, weight: .semibold))
+                        .lineLimit(1)
                     if let plan = model.planName {
-                        Text(plan)
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(.quaternary, in: Capsule())
+                        CardChip(plan)
                     }
+                }
+                HStack(spacing: 6) {
+                    PlatformStatusDot(indicator: model.platformStatus?.status.indicator, size: 7)
                     Text(model.platformStatus?.status.description ?? "Checking platform status…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(CardTheme.secondary)
                         .lineLimit(1)
                 }
             }
@@ -68,38 +80,45 @@ struct MenuView: View {
                     Task { await model.refresh() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(CardTheme.secondary)
                 }
                 .buttonStyle(.borderless)
                 .help(model.lastRefresh.map { "Updated \(Formatting.relativeString($0))" } ?? "Refresh")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 
     private var onboarding: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Connect your Vercel account")
-                .font(.headline)
-            Text("Create an access token at vercel.com/account/tokens and paste it into Settings. The token is stored in your Keychain.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Open Settings…") { showSettings() }
-                    .keyboardShortcut(",")
-                Button("Create Token") { openURL(URL(string: "https://vercel.com/account/tokens")!) }
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Connect your Vercel account")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("Create an access token at vercel.com/account/tokens and paste it into Settings. The token is stored in your Keychain.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(CardTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Open Settings…") { showSettings() }
+                        .keyboardShortcut(",")
+                    Button("Create Token") { openURL(URL(string: "https://vercel.com/account/tokens")!) }
+                }
+                .padding(.top, 4)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardPanel(cornerRadius: 16, padding: 16)
             if !model.messages.isEmpty {
-                Divider()
+                CardHairline()
                 MessagesSection()
             }
         }
-        .padding(12)
+        .padding(16)
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: 14) {
             Button { showSettings() } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 14, weight: .medium))
@@ -115,15 +134,17 @@ struct MenuView: View {
             Spacer()
             if let last = model.lastRefresh {
                 Text(Formatting.relativeString(last))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 10))
+                    .foregroundStyle(CardTheme.tertiary)
             }
             Button("Quit") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(CardTheme.secondary)
         .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     private func showSettings() {
@@ -134,6 +155,7 @@ struct MenuView: View {
 
 struct PlatformStatusDot: View {
     let indicator: String?
+    var size: CGFloat = 10
 
     var color: Color {
         switch indicator {
@@ -149,26 +171,7 @@ struct PlatformStatusDot: View {
     var body: some View {
         Circle()
             .fill(color)
-            .frame(width: 10, height: 10)
+            .frame(width: size, height: size)
             .help("Vercel platform status")
-    }
-}
-
-struct SectionHeader: View {
-    let title: String
-    var trailing: String? = nil
-
-    var body: some View {
-        HStack {
-            Text(title.uppercased())
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Spacer()
-            if let trailing {
-                Text(trailing)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-        }
     }
 }

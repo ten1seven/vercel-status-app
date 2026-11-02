@@ -55,18 +55,12 @@ struct UsageCardView: View {
                 .padding(.bottom, 26)
         }
         .frame(width: Self.width)
-        .background(
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.07, green: 0.07, blue: 0.08), Color(red: 0.02, green: 0.02, blue: 0.03)],
-                               startPoint: .top, endPoint: .bottom)
-                RadialGradient(colors: [accent.opacity(0.22), .clear], center: .topTrailing, startRadius: 0, endRadius: 520)
-            }
-        )
+        .background(CardBackground(accent: accent, glowRadius: 520))
         .environment(\.colorScheme, .dark)
         .foregroundStyle(.white)
     }
 
-    private var accent: Color { GaugeStyle.color(for: credit?.rawFraction ?? 0) }
+    private var accent: Color { CardTheme.accent(for: credit?.rawFraction ?? 0) }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -113,9 +107,7 @@ struct UsageCardView: View {
             }
             CardBar(fraction: metric.fraction, color: accent, height: 14)
         }
-        .padding(24)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.08)))
+        .cardPanel(cornerRadius: 18, padding: 24)
     }
 
     private func statTile(title: String, value: String, detail: String) -> some View {
@@ -133,9 +125,7 @@ struct UsageCardView: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.08)))
+        .cardPanel(cornerRadius: 14, padding: 16)
     }
 
     /// Same denominator as the dropdown: each service as a share of the included credit, so the bars
@@ -185,38 +175,6 @@ struct UsageCardView: View {
         }
         .font(.system(size: 11))
         .foregroundStyle(.white.opacity(0.4))
-    }
-}
-
-/// Fixed-geometry bar for ImageRenderer (no GeometryReader).
-struct CardBar: View {
-    let fraction: Double
-    let color: Color
-    var height: CGFloat = 10
-
-    var body: some View {
-        Canvas { context, size in
-            let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
-            context.fill(track, with: .color(.white.opacity(0.1)))
-            let clamped = max(0, min(1, fraction))
-            let width = clamped > 0 ? max(size.height, size.width * clamped) : 0
-            if width > 0 {
-                let fill = Path(roundedRect: CGRect(x: 0, y: 0, width: width, height: size.height), cornerRadius: size.height / 2)
-                context.fill(fill, with: .color(color))
-            }
-        }
-        .frame(height: height)
-    }
-}
-
-struct Triangle: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
     }
 }
 

@@ -63,76 +63,96 @@ enum GaugeStyle {
     }
 }
 
-/// Horizontal progress bar with a rounded track, tinted by utilization.
-struct UsageBar: View {
-    let fraction: Double
-    var height: CGFloat = 8
+/// Hero panel: big percentage, what it is a percentage of, and the bar. Mirrors the exported card.
+struct HeroGauge: View {
+    let metric: UsageMetric
+    let caption: String
+    let accent: Color
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary)
-                Capsule()
-                    .fill(GaugeStyle.color(for: fraction).gradient)
-                    .frame(width: max(fraction > 0 ? height : 0, geometry.size.width * min(1, fraction)))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(Formatting.percent(metric.rawFraction))
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(CardTheme.primary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(caption)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(CardTheme.emphasis)
+                    Text("\(metric.usedLabel) \(metric.limitLabel ?? "")")
+                        .font(.system(size: 11))
+                        .foregroundStyle(CardTheme.secondary)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 0)
             }
+            CardBar(fraction: metric.fraction, color: accent, height: 10)
+                .animation(.easeOut(duration: 0.3), value: metric.fraction)
         }
-        .frame(height: height)
-        .animation(.easeOut(duration: 0.3), value: fraction)
+        .cardPanel(cornerRadius: 16, padding: 16)
     }
 }
 
-/// Large gauge: title, big percentage, bar, and reset countdown.
-struct PrimaryGauge: View {
+/// Compact stat tile: caption, value, detail line, and an optional thin bar.
+struct StatTile: View {
+    let title: String
+    let value: String
+    let detail: String
+    var bar: (fraction: Double, color: Color)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            CardLabel(title, size: 9)
+                .lineLimit(1)
+            Text(value)
+                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(detail)
+                .font(.system(size: 10))
+                .foregroundStyle(CardTheme.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            if let bar {
+                CardBar(fraction: bar.fraction, color: bar.color, height: 3)
+                    .padding(.top, 3)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .cardPanel(cornerRadius: 12, padding: 11)
+    }
+}
+
+/// Service row: name, quantity, cost, and a thin bar. Pass a color to share the account accent;
+/// nil tints each row by its own utilization (Hobby allotments).
+struct ServiceRow: View {
     let metric: UsageMetric
+    var color: Color? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(metric.title)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Formatting.percent(metric.rawFraction))
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                Text("\(metric.usedLabel) \(metric.limitLabel ?? "")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            UsageBar(fraction: metric.fraction)
-            if let reset = metric.resetDate {
-                Text("Resets in \(Formatting.countdown(to: reset))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-/// Compact gauge row for a single service.
-struct ServiceGauge: View {
-    let metric: UsageMetric
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
                 Text(metric.title)
-                    .font(.callout)
+                    .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
                 Spacer()
                 if let label = metric.limitLabel {
                     Text(label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(CardTheme.label)
                         .monospacedDigit()
                 }
                 Text(metric.usedLabel)
-                    .font(.callout.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .frame(minWidth: 52, alignment: .trailing)
             }
-            UsageBar(fraction: metric.limit == nil ? 0 : metric.fraction, height: 5)
+            CardBar(fraction: metric.limit == nil ? 0 : metric.fraction,
+                    color: color ?? GaugeStyle.color(for: metric.rawFraction),
+                    height: 5)
+                .animation(.easeOut(duration: 0.3), value: metric.fraction)
         }
     }
 }

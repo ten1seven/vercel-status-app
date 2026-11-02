@@ -5,29 +5,44 @@ struct MessagesSection: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Messages", trailing: model.messages.isEmpty ? nil : "\(model.messages.count)")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                CardLabel("Messages")
+                Spacer()
+                if !model.messages.isEmpty {
+                    Text("\(model.messages.count)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(CardTheme.tertiary)
+                }
+            }
 
             if model.messages.isEmpty {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                     Text("No incidents, alerts, or failed deployments.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(CardTheme.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardPanel(cornerRadius: 12, padding: 12)
             } else {
-                ForEach(model.messages) { message in
-                    MessageRow(message: message)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(model.messages.enumerated()), id: \.element.id) { index, message in
+                        if index > 0 { CardHairline().padding(.vertical, 10) }
+                        MessageRow(message: message)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardPanel(cornerRadius: 16, padding: 14)
             }
 
             if let status = model.platformStatus {
                 let degraded = status.components.filter { $0.status != "operational" }
                 if !degraded.isEmpty {
                     Text("Degraded: " + degraded.map(\.name).joined(separator: ", "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(CardTheme.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -45,32 +60,32 @@ struct MessageRow: View {
         case .maintenance: return .blue
         case .account: return .purple
         case .deployment: return .red
-        case .error: return .secondary
+        case .error: return CardTheme.secondary
         }
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: 10) {
             Image(systemName: message.kind.symbol)
                 .foregroundStyle(tint)
                 .frame(width: 16)
                 .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
                     Text(message.title)
-                        .font(.callout.weight(.medium))
+                        .font(.system(size: 13, weight: .medium))
                         .lineLimit(2)
                     Spacer()
                     if let date = message.date {
                         Text(Formatting.relativeString(date))
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .font(.system(size: 10))
+                            .foregroundStyle(CardTheme.tertiary)
                     }
                 }
                 if let detail = message.detail {
                     Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(CardTheme.secondary)
                         .lineLimit(4)
                         .fixedSize(horizontal: false, vertical: true)
                 }

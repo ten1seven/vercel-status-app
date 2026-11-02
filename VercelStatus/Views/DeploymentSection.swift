@@ -5,44 +5,54 @@ struct DeploymentSection: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Deployment", trailing: model.selectedProject?.repoDescription)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                CardLabel("Deployment")
+                Spacer()
+                if let repo = model.selectedProject?.repoDescription {
+                    Text(repo)
+                        .font(.system(size: 11))
+                        .foregroundStyle(CardTheme.tertiary)
+                        .lineLimit(1)
+                }
+            }
 
             if model.projects.isEmpty {
                 Text(model.isRefreshing ? "Loading projects…" : "No projects found in this scope.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(CardTheme.secondary)
             } else if let project = model.selectedProject {
-                HStack {
-                    Text(project.name)
-                        .font(.title3.weight(.semibold))
-                    if let framework = project.framework {
-                        Text(framework)
-                            .font(.caption2)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(.quaternary, in: Capsule())
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Text(project.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                        if let framework = project.framework {
+                            CardChip(framework)
+                        }
+                        Spacer()
                     }
-                    Spacer()
-                }
 
-                if let deployment = model.latestProduction {
-                    DeploymentRow(deployment: deployment, prominent: true)
-                } else {
-                    Text(model.isRefreshing ? "Loading deployments…" : "No production deployment yet.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    if let deployment = model.latestProduction {
+                        DeploymentRow(deployment: deployment, prominent: true)
+                    } else {
+                        Text(model.isRefreshing ? "Loading deployments…" : "No production deployment yet.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(CardTheme.secondary)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardPanel(cornerRadius: 16, padding: 14)
 
                 let others = model.recentDeployments.filter { $0.uid != model.latestProduction?.uid }.prefix(4)
                 if !others.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Recent")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        CardLabel("Recent")
                         ForEach(Array(others)) { deployment in
                             DeploymentRow(deployment: deployment, prominent: false)
                         }
                     }
+                    .padding(.horizontal, 2)
                 }
             }
         }
@@ -58,35 +68,35 @@ struct DeploymentRow: View {
         HStack(alignment: .top, spacing: 8) {
             StateDot(state: deployment.readyState)
                 .padding(.top, prominent ? 5 : 4)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(deployment.readyState.title)
-                        .font(prominent ? .body.weight(.semibold) : .callout.weight(.medium))
+                        .font(.system(size: prominent ? 14 : 13, weight: prominent ? .semibold : .medium))
                     if let target = deployment.target {
                         Text(target)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 10))
+                            .foregroundStyle(CardTheme.label)
                     }
                     if let branch = deployment.branch {
                         Text(branch)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(CardTheme.label)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     Text(Formatting.relativeString(deployment.createdDate))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 10))
+                        .foregroundStyle(CardTheme.tertiary)
                 }
                 if let message = deployment.commitMessage {
                     Text(message)
-                        .font(prominent ? .callout : .caption)
+                        .font(.system(size: prominent ? 13 : 11))
                         .lineLimit(prominent ? 2 : 1)
-                        .foregroundStyle(prominent ? .primary : .secondary)
+                        .foregroundStyle(prominent ? CardTheme.emphasis : CardTheme.secondary)
                 }
                 if deployment.readyState == .error, let error = deployment.errorMessage, prominent {
                     Text(error)
-                        .font(.caption)
+                        .font(.system(size: 11))
                         .foregroundStyle(.red)
                         .lineLimit(3)
                 }
@@ -104,16 +114,16 @@ struct DeploymentRow: View {
                     Spacer()
                     if prominent {
                         if let url = deployment.deploymentURL {
-                            Button("Visit") { openURL(url) }
+                            Button("Visit") { openURL(url) }.underline()
                         }
                         if let inspector = deployment.inspectorURL {
-                            Button("Inspect") { openURL(inspector) }
+                            Button("Inspect") { openURL(inspector) }.underline()
                         }
                     }
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .buttonStyle(.link)
+                .font(.system(size: 10))
+                .foregroundStyle(CardTheme.label)
+                .buttonStyle(.plain)
             }
         }
         .contentShape(Rectangle())
