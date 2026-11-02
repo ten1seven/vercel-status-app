@@ -18,6 +18,12 @@ enum Snapshot {
         render(MenuBarLabel(model: model).padding(4), name: "menubar-label", width: nil, directory: directory)
         render(SettingsView().environment(model), name: "settings", width: 460, directory: directory)
 
+        if let card = UsageCardExporter.makeView(from: model), let image = UsageCardExporter.render(card),
+           let png = UsageCardExporter.pngData(image) {
+            try? png.write(to: directory.appendingPathComponent("usage-card.png"))
+            print("usage-card: \(Int(image.size.width))x\(Int(image.size.height)) pt")
+        }
+
         let empty = AppModel(startPolling: false)
         render(MenuView().environment(empty), name: "menu-no-token", width: 380, directory: directory)
 

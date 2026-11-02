@@ -6,9 +6,24 @@ struct UsageSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "Usage", trailing: model.usage.map {
-                "\(Formatting.shortDate($0.periodStart)) – \(Formatting.shortDate($0.periodEnd.addingTimeInterval(-1))) · \(Formatting.countdown(to: $0.periodEnd, style: .days)) left"
-            })
+            HStack(spacing: 8) {
+                SectionHeader(title: "Usage", trailing: model.usage.map {
+                    "\(Formatting.shortDate($0.periodStart)) – \(Formatting.shortDate($0.periodEnd.addingTimeInterval(-1))) · \(Formatting.countdown(to: $0.periodEnd, style: .days)) left"
+                })
+                if model.usage != nil {
+                    Menu {
+                        Button("Save Image…") { UsageCardExporter.save(from: model) }
+                        Button("Copy Image") { _ = UsageCardExporter.copy(from: model) }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Share a PNG of this billing cycle")
+                }
+            }
 
             if let usage = model.usage {
                 if let error = model.usageError {

@@ -5,6 +5,7 @@ A macOS menu bar app that shows the state of your Vercel account at a glance:
 - **Usage gauge in the menu bar**: a small progress bar (plus optional percentage) tracking how much of your monthly usage credit you've consumed this billing period. It turns into a warning sign once the limit is exceeded or Vercel has a major incident.
 - **Usage** in the dropdown: large gauges for the $20 Pro monthly credit and your spend-management limit with "resets in" countdowns, the amount due so far, and per-service bars (Hobby teams see each resource against its included allotment).
 - **Deployment status** of a selected project: latest production deployment (state, commit, branch, author, build time) plus recent preview deployments, with links to visit or inspect.
+- **Shareable usage image**: the share button in the Usage section renders the cycle's stats as a dark 1440px-wide PNG card (credit gauge, on-demand charges, days remaining, top services) that you can save to Downloads or copy to the clipboard.
 - **Messages**: active Vercel platform incidents and scheduled maintenance, usage warnings at 75% and over, account restrictions, failed deployments for the selected project, and any API errors.
 - Optional macOS notifications when a production deployment finishes or fails, and launch at login.
 
@@ -48,7 +49,7 @@ The app can render its views with sample data to PNG files, which is handy for c
 build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelStatus --snapshot /tmp/vercel-status-snapshots
 ```
 
-This writes `menu.png`, `menubar-label.png`, `settings.png`, and `menu-no-token.png`, then exits.
+This writes `menu.png`, `menubar-label.png`, `settings.png`, `usage-card.png` (the shareable image), and `menu-no-token.png`, then exits.
 
 To debug usage numbers, `--dump-usage <dir>` writes the raw team, user, contract-commitment, and 45-day charge responses for the selected scope to files using the token already in the Keychain (the token itself is not written):
 
@@ -98,5 +99,6 @@ VercelStatus/
   State/Snapshot.swift      --snapshot mode: renders views with sample data to PNG
   State/Diagnostics.swift   --dump-usage mode: saves raw billing responses for debugging
   Views/GaugeViews.swift    Progress bars and the menu bar gauge image
+  Views/UsageCardView.swift Shareable usage card and PNG export (save / copy)
   Views/                    Menu, sections, and settings
 ```
