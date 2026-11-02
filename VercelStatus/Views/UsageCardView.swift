@@ -138,10 +138,16 @@ struct UsageCardView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.white.opacity(0.08)))
     }
 
+    /// Same denominator as the dropdown: each service as a share of the included credit, so the bars
+    /// read consistently between the app and the image. Without a credit, share of total usage.
+    private var serviceDenominator: Double {
+        if let limit = credit?.limit, limit > 0 { return limit }
+        return max(usage.usageValue, 0.01)
+    }
+
     private var services: some View {
-        let maxValue = topServices.map(\.usageValue).max() ?? 1
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("TOP SERVICES")
+        VStack(alignment: .leading, spacing: 12) {
+            Text(credit != nil ? "TOP SERVICES · SHARE OF CREDIT" : "TOP SERVICES · SHARE OF USAGE")
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.8)
                 .foregroundStyle(.white.opacity(0.5))
@@ -163,7 +169,7 @@ struct UsageCardView: View {
                             .monospacedDigit()
                             .frame(minWidth: 60, alignment: .trailing)
                     }
-                    CardBar(fraction: row.usageValue / maxValue, color: .white.opacity(0.85), height: 6)
+                    CardBar(fraction: row.usageValue / serviceDenominator, color: accent.opacity(0.9), height: 6)
                 }
             }
         }
