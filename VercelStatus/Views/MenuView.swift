@@ -7,7 +7,7 @@ struct MenuView: View {
     @State private var contentHeight: CGFloat = 0
 
     static let width: CGFloat = 380
-    static let maxContentHeight: CGFloat = 820
+    static let maxContentHeight: CGFloat = 480
 
     private var accent: Color {
         CardTheme.accent(for: model.primaryMetric?.rawFraction ?? 0)
