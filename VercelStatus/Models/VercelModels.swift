@@ -513,7 +513,7 @@ struct StatusPageSummary: Decodable {
 // MARK: - Messages shown in the menu
 
 enum MessageKind: Hashable {
-    case incident, maintenance, account, deployment, error
+    case incident, maintenance, account, deployment, traffic, error
 
     var symbol: String {
         switch self {
@@ -521,6 +521,7 @@ enum MessageKind: Hashable {
         case .maintenance: return "wrench.and.screwdriver.fill"
         case .account: return "person.crop.circle.badge.exclamationmark"
         case .deployment: return "xmark.octagon.fill"
+        case .traffic: return "waveform.path.ecg"
         case .error: return "wifi.exclamationmark"
         }
     }
@@ -533,4 +534,61 @@ struct StatusMessage: Identifiable, Hashable {
     let detail: String?
     let date: Date?
     let url: URL?
+}
+
+// MARK: - Observability traffic
+
+/// One row from an Observability query: a time bucket, an HTTP status, and a request count.
+struct TrafficPoint: Hashable {
+    let timestamp: Date
+    let status: String?
+    let count: Double
+}
+
+struct TrafficBucket: Hashable {
+    let start: Date
+    var total: Double = 0
+    var serverErrors: Double = 0
+    var clientErrors: Double = 0
+}
+
+/// Hourly request volume and error counts for the selected project over a rolling 24 hours.
+struct TrafficSummary: Hashable {
+    static let hours = 24
+
+    let buckets: [TrafficBucket]
+    let fetchedAt: Date
+
+    var total: Double { buckets.reduce(0) { $0 + $1.total } }
+    var serverErrors: Double { buckets.reduce(0) { $0 + $1.serverErrors } }
+    var clientErrors: Double { buckets.reduce(0) { $0 + $1.clientErrors } }
+    var errorRate: Double { total > 0 ? serverErrors / total : 0 }
+
+    /// 5xx rate over the most recent `hours` buckets (the current hour is partial).
+    func recent(hours: Int) -> (requests: Double, errors: Double, rate: Double) {
+        let slice = buckets.suffix(hours)
+        let requests = slice.reduce(0) { $0 + $1.total }
+        let errors = slice.reduce(0) { $0 + $1.serverErrors }
+        return (requests, errors, requests > 0 ? errors / requests : 0)
+    }
+
+    /// Start of the window: the top of the hour 23 hours ago, so the last bucket is the current hour.
+    static func windowStart(endingAt now: Date) -> Date {
+        let hour = floor(now.timeIntervalSince1970 / 3600) * 3600
+        return Date(timeIntervalSince1970: hour - Double(hours - 1) * 3600)
+    }
+
+    static func build(points: [TrafficPoint], windowStart: Date, fetchedAt: Date = Date()) -> TrafficSummary {
+        var buckets = (0..<hours).map { TrafficBucket(start: windowStart.addingTimeInterval(Double($0) * 3600)) }
+        for point in points {
+            let index = Int(floor(point.timestamp.timeIntervalSince(windowStart) / 3600))
+            guard buckets.indices.contains(index) else { continue }
+            buckets[index].total += point.count
+            if let code = point.status.flatMap({ Int($0) }) {
+                if code >= 500 { buckets[index].serverErrors += point.count }
+                else if code >= 400 { buckets[index].clientErrors += point.count }
+            }
+        }
+        return TrafficSummary(buckets: buckets, fetchedAt: fetchedAt)
+    }
 }

@@ -66,6 +66,12 @@ final class AppModel {
     /// Resolved subscription period; re-resolved once it ends or the scope changes.
     var billingCycle: BillingCycle?
     var platformStatus: StatusPageSummary?
+    /// Rolling 24h request volume and errors for the selected project (Observability).
+    var traffic: TrafficSummary?
+    /// Set when the latest traffic refresh failed; `traffic` then holds the last good data.
+    var trafficError: String?
+    /// True when the Observability API refuses this scope (not enabled, plan, or role). Hides the section.
+    var trafficUnavailable = false
     var messages: [StatusMessage] = []
 
     var isRefreshing = false
@@ -76,6 +82,12 @@ final class AppModel {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var refreshGeneration = 0
     @ObservationIgnored private var lastNotifiedKey: String?
+    @ObservationIgnored private var trafficKey: String?
+    @ObservationIgnored private var trafficCheckedAt: Date?
+
+    /// Traffic changes slowly relative to the 60s poll, and each refresh is a query; fetch at most this often.
+    static let trafficInterval: TimeInterval = 300
+    static let trafficUnavailableRetry: TimeInterval = 3600
 
     // MARK: Init
 
@@ -136,6 +148,17 @@ final class AppModel {
         platformStatus = try! JSONDecoder().decode(StatusPageSummary.self, from: Data(#"""
         {"status":{"indicator":"minor","description":"Partial System Outage"},"incidents":[{"id":"i1","name":"Elevated build queue times in iad1","status":"monitoring","impact":"minor","shortlink":"https://stspg.io/x","updated_at":"2026-10-27T12:00:00.000Z","incident_updates":[{"status":"monitoring","body":"A fix has been implemented and we are monitoring the results.","created_at":"2026-10-27T12:00:00.000Z"}]}],"scheduled_maintenances":[],"components":[{"id":"c1","name":"Builds","status":"degraded_performance"}]}
         """#.utf8))
+        let trafficStart = TrafficSummary.windowStart(endingAt: Date())
+        var samplePoints: [TrafficPoint] = []
+        for hour in 0..<TrafficSummary.hours {
+            let stamp = trafficStart.addingTimeInterval(Double(hour) * 3600)
+            let daily = 0.55 + 0.45 * sin(Double(hour) / 24 * 2 * .pi - 1.2)
+            samplePoints.append(TrafficPoint(timestamp: stamp, status: "200", count: (7_400 * daily).rounded()))
+            samplePoints.append(TrafficPoint(timestamp: stamp, status: "404", count: (420 * daily).rounded()))
+            let errors: Double = [5: 3, 11: 41, 12: 18, 19: 2, 22: 6][hour] ?? 0
+            samplePoints.append(TrafficPoint(timestamp: stamp, status: "500", count: errors))
+        }
+        traffic = TrafficSummary.build(points: samplePoints, windowStart: trafficStart)
         lastRefresh = Date().addingTimeInterval(-120)
         usageError = "The request timed out."
         rebuildMessages()
@@ -259,6 +282,7 @@ final class AppModel {
         usageError = nil
         billingCycle = nil
         lastNotifiedKey = nil
+        clearTraffic()
         Task { await refresh() }
     }
 
@@ -268,7 +292,19 @@ final class AppModel {
         latestProduction = nil
         recentDeployments = []
         lastNotifiedKey = nil
-        Task { await refreshDeployments() }
+        clearTraffic()
+        Task {
+            await refreshDeployments()
+            await refreshTraffic(force: true)
+        }
+    }
+
+    private func clearTraffic() {
+        traffic = nil
+        trafficError = nil
+        trafficUnavailable = false
+        trafficKey = nil
+        trafficCheckedAt = nil
     }
 
     // MARK: Refresh
@@ -291,7 +327,8 @@ final class AppModel {
         }
     }
 
-    func refresh() async {
+    /// `force` bypasses the traffic throttle (the manual refresh button).
+    func refresh(force: Bool = false) async {
         refreshGeneration += 1
         let generation = refreshGeneration
         isRefreshing = true
@@ -350,6 +387,7 @@ final class AppModel {
 
             await refreshDeployments(api: api)
             await refreshUsage(api: api)
+            await refreshTraffic(api: api, force: force)
         } else {
             hasToken = false
         }
@@ -387,6 +425,44 @@ final class AppModel {
         } catch {
             lastError = "Deployments: \(error.localizedDescription)"
         }
+    }
+
+    func refreshTraffic(force: Bool) async {
+        guard let token = Keychain.readToken() else { return }
+        await refreshTraffic(api: VercelAPI(token: token), force: force)
+        rebuildMessages()
+    }
+
+    private func refreshTraffic(api: VercelAPI, force: Bool) async {
+        guard !selectedProjectId.isEmpty, let ownerId = scopeId.isEmpty ? user?.id : scopeId else { return }
+        let key = "\(ownerId)|\(selectedProjectId)"
+        if key != trafficKey { clearTraffic() }
+        if !force, key == trafficKey, let checked = trafficCheckedAt {
+            let wait = trafficUnavailable ? Self.trafficUnavailableRetry : Self.trafficInterval
+            if Date().timeIntervalSince(checked) < wait { return }
+        }
+
+        let projectId = selectedProjectId
+        let now = Date()
+        let start = TrafficSummary.windowStart(endingAt: now)
+        do {
+            let points = try await api.requestCountsByStatus(ownerId: ownerId, teamId: scopeId.isEmpty ? nil : scopeId,
+                                                             projectId: projectId, start: start, end: now)
+            guard projectId == selectedProjectId else { return }
+            traffic = TrafficSummary.build(points: points, windowStart: start, fetchedAt: now)
+            trafficError = nil
+            trafficUnavailable = false
+        } catch let error as VercelAPIError where [402, 403, 404].contains(error.statusCode) {
+            guard projectId == selectedProjectId else { return }
+            traffic = nil
+            trafficError = nil
+            trafficUnavailable = true
+        } catch {
+            guard projectId == selectedProjectId else { return }
+            trafficError = error.localizedDescription   // keep the last good data
+        }
+        trafficKey = key
+        trafficCheckedAt = now
     }
 
     private func refreshUsage(api: VercelAPI) async {
@@ -503,6 +579,19 @@ final class AppModel {
                 title: "Token has limited scope",
                 detail: "Some account details can't be read with this token.",
                 date: nil, url: nil))
+        }
+
+        if let traffic, let project = selectedProject {
+            let recent = traffic.recent(hours: 2)
+            if recent.errors >= 10 && recent.rate >= 0.02 {
+                result.append(StatusMessage(
+                    id: "traffic-5xx-\(project.id)",
+                    kind: .traffic,
+                    title: "Elevated 5xx errors on \(project.name)",
+                    detail: "\(Formatting.rate(recent.rate)) of requests in the last 2 hours (\(Formatting.count(recent.errors)) errors)",
+                    date: traffic.fetchedAt,
+                    url: URL(string: "https://vercel.com/\(selectedTeam?.slug ?? user?.username ?? "")/\(project.name)/observability")))
+            }
         }
 
         for deployment in recentDeployments where deployment.readyState == .error {

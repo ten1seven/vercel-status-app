@@ -4,6 +4,7 @@ A macOS menu bar app that shows the state of your Vercel account at a glance:
 
 - **Usage gauge in the menu bar**: a small progress bar (plus optional percentage) tracking how much of your monthly usage credit you've consumed this billing period. It turns into a warning sign once the limit is exceeded or Vercel has a major incident.
 - **Usage** in the dropdown: large gauges for the $20 Pro monthly credit and your spend-management limit with "resets in" countdowns, the amount due so far, and per-service bars (Hobby teams see each resource against its included allotment).
+- **Traffic and errors** for the selected project (needs Vercel Observability): requests, 5xx errors and error rate over a rolling 24 hours, with an hourly chart that puts errors on their own scale so a handful stays visible next to thousands of requests. A sustained 5xx rate (at least 2% and 10 errors over the last two hours) posts a message. Refreshed at most every five minutes; the section hides itself if Observability isn't available for the scope.
 - **Deployment status** of a selected project: latest production deployment (state, commit, branch, author, build time) plus recent preview deployments, with links to visit or inspect.
 - **Shareable usage image**: the share button in the Usage section renders the cycle's stats as a dark 1440px-wide PNG card (credit gauge, on-demand charges, days remaining, top services) that you can save to Downloads or copy to the clipboard.
 - **Messages**: active Vercel platform incidents and scheduled maintenance, usage warnings at 75% and over, account restrictions, failed deployments for the selected project, and any API errors.
@@ -76,6 +77,7 @@ build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelSta
 | Deployments | `GET /v7/deployments?projectId=&target=production&limit=1` and `limit=8` |
 | Usage | `GET /v1/billing/charges?teamId=&from=&to=` (FOCUS v1.3 JSONL) |
 | Billing cycle | `GET /v1/billing/contract-commitments?teamId=`, then the team's billing period, then fee/credit rows in the charges |
+| Traffic | `POST /v2/observability/query` with `vercel.request.count` grouped by `http_status`, hourly, scope `{"type":"project","ownerId":…,"projectIds":[…]}` |
 | Platform status | `https://www.vercel-status.com/api/v2/summary.json` (public Statuspage API) |
 
 ### Limitations worth knowing
@@ -83,6 +85,7 @@ build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelSta
 - **Usage is team-scoped.** Vercel's billing charges endpoint only works for a team, and only for roles that can see billing (Owner, Member, Developer, Security, Billing, Enterprise Viewer). Personal scope shows a note instead. If your token or role can't read billing, the app says so rather than failing.
 - **Limits are configured, not fetched.** Vercel doesn't expose the credit or spend-management thresholds through the API, so the app uses the documented $20 Pro credit and the $200 default alert, both editable in Settings. Usage value is the sum of `EffectiveCost` over `Usage` rows, excluding rows whose `ServiceCategory` is "Subscription Licenses" (the Pro fee and seats are amortized daily as usage rows but the dashboard doesn't count them against the credit). That matches the "Included Credit" figure on the dashboard's Usage page. On-demand charges are whatever exceeds the credit.
 - **Billing cycles follow your subscription date, not the calendar month.** The dashboard's "N days remaining in cycle" counts to your renewal date. The app resolves the cycle from the contract-commitments endpoint, an undocumented `billing.period` on the team if present, or the period of the platform-fee and credit rows in recent charges. If none of those work it falls back to the calendar month and flags "cycle not detected"; pick the start day under Settings → Usage limits in that case.
+- **The Observability query API is undocumented.** It appears in Vercel's OpenAPI spec without a description, and the scope shape was confirmed against the live API. It may change. Requests returning 402, 403 or 404 hide the Traffic section and are retried hourly.
 - **Dashboard notifications are not exposed by the REST API.** Vercel has no public endpoint for the bell-icon inbox, so the Messages section is built from the public status page, account flags returned by `/v2/user`, and failed deployments of the selected project.
 - The app polls every 60 seconds by default (configurable), and every 10 seconds while a build is in progress.
 

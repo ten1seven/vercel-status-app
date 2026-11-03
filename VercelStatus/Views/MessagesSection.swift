@@ -60,6 +60,7 @@ struct MessageRow: View {
         case .maintenance: return .blue
         case .account: return .purple
         case .deployment: return .red
+        case .traffic: return .orange
         case .error: return CardTheme.secondary
         }
     }

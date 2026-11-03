@@ -23,6 +23,10 @@ struct MenuView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         UsageSection()
+                        if showsTraffic {
+                            CardHairline()
+                            TrafficSection()
+                        }
                         CardHairline()
                         DeploymentSection()
                         CardHairline()
@@ -43,6 +47,11 @@ struct MenuView: View {
         .environment(\.colorScheme, .dark)
         .foregroundStyle(CardTheme.primary)
         .tint(.white)
+    }
+
+    private var showsTraffic: Bool {
+        model.traffic != nil || model.trafficError != nil
+            || (!model.trafficUnavailable && model.isRefreshing && model.selectedProject != nil)
     }
 
     private var header: some View {
@@ -77,7 +86,7 @@ struct MenuView: View {
                 ProgressView().controlSize(.small)
             } else {
                 Button {
-                    Task { await model.refresh() }
+                    Task { await model.refresh(force: true) }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 13, weight: .medium))

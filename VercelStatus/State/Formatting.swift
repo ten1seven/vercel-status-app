@@ -101,6 +101,21 @@ enum Formatting {
         return "\(max(1, minutes)) min"
     }
 
+    /// Compact count: 1,234 → "1.2K", 178,000 → "178K".
+    static func count(_ value: Double) -> String {
+        value < 1_000 ? String(Int(value.rounded())) : value.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
+    }
+
+    /// Error-rate style percent: two decimals below 1%, one below 10%, whole numbers above.
+    static func rate(_ fraction: Double) -> String {
+        let value = fraction * 100
+        if value == 0 { return "0%" }
+        if value < 0.01 { return "<0.01%" }
+        if value < 1 { return String(format: "%.2f%%", value) }
+        if value < 10 { return String(format: "%.1f%%", value) }
+        return "\(Int(value.rounded()))%"
+    }
+
     static func percent(_ fraction: Double) -> String {
         let value = fraction * 100
         if value > 0 && value < 1 { return "<1%" }
