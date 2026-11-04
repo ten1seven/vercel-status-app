@@ -64,9 +64,9 @@ struct UsageCardView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
-            Triangle()
-                .fill(.white)
-                .frame(width: 26, height: 23)
+            Image(systemName: "triangle.fill")
+                .font(.system(size: 25))
+                .foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(scopeName)

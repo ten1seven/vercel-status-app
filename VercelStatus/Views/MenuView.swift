@@ -56,9 +56,9 @@ struct MenuView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            Triangle()
-                .fill(.white)
-                .frame(width: 18, height: 16)
+            Image(systemName: "triangle.fill")
+                .font(.system(size: 17))
+                .foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(model.hasToken ? model.scopeDisplayName : "Vercel Status")

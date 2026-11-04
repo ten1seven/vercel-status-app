@@ -11,6 +11,11 @@ enum GaugeStyle {
         }
     }
 
+    static func triangleSymbol(pointSize: CGFloat) -> NSImage? {
+        NSImage(systemSymbolName: "triangle.fill", accessibilityDescription: "Vercel")?
+            .withSymbolConfiguration(.init(pointSize: pointSize, weight: .regular))
+    }
+
     /// Template image for the menu bar: the Vercel triangle followed by a rounded track with a filled portion.
     /// Drawn with CoreGraphics into a 2x bitmap; alpha is all that matters in a template image, so the
     /// track is translucent and the fill is opaque.
@@ -30,16 +35,17 @@ enum GaugeStyle {
         context.scaleBy(x: scale, y: scale)
         context.setAllowsAntialiasing(true)
 
-        if showGlyph {
-            // Vercel-style equilateral-ish triangle, 14pt wide, vertically centered.
-            let triangle = CGMutablePath()
-            triangle.move(to: CGPoint(x: 7, y: 14))
-            triangle.addLine(to: CGPoint(x: 14, y: 2))
-            triangle.addLine(to: CGPoint(x: 0, y: 2))
-            triangle.closeSubpath()
-            context.setFillColor(CGColor(gray: 0, alpha: 1))
-            context.addPath(triangle)
-            context.fillPath()
+        if showGlyph, let symbol = GaugeStyle.triangleSymbol(pointSize: 13) {
+            // SF Symbol triangle.fill (rounded corners, matching the system warning glyph), fit into a
+            // 15×14pt box and vertically centered. Only alpha matters in a template image.
+            let box = CGRect(x: 0, y: 1, width: 15, height: 14)
+            let scaleFactor = min(box.width / symbol.size.width, box.height / symbol.size.height)
+            let size = CGSize(width: symbol.size.width * scaleFactor, height: symbol.size.height * scaleFactor)
+            let rect = CGRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2, width: size.width, height: size.height)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            symbol.draw(in: rect)
+            NSGraphicsContext.restoreGraphicsState()
         }
 
         context.setFillColor(CGColor(gray: 0, alpha: 0.3))
