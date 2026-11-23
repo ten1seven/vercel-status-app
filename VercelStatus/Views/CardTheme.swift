@@ -16,6 +16,12 @@ enum CardTheme {
     static let label = Color.white.opacity(0.5)
     static let tertiary = Color.white.opacity(0.4)
 
+    /// Status tints for icons and small marks; lighter than the system colours so they stay legible on
+    /// the near-black surface.
+    static let positive = Color(red: 0.45, green: 0.86, blue: 0.55)
+    static let warning = Color(red: 1.0, green: 0.74, blue: 0.38)
+    static let danger = Color(red: 1.0, green: 0.52, blue: 0.48)
+
     static func accent(for fraction: Double) -> Color { GaugeStyle.color(for: fraction) }
 }
 

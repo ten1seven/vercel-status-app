@@ -168,50 +168,88 @@ struct ServiceRow: View {
     }
 }
 
-/// Projection under the credit bar: where this cycle lands at the current pace.
+/// Projection under the credit bar. The headline states the outcome in plain words; colour is kept to
+/// the icon, in tints light enough to read on the dark surface.
 struct PaceLine: View {
     let pace: UsagePace
 
-    private var color: Color { GaugeStyle.color(for: pace.projectedFraction) }
+    enum Outcome {
+        case usedUp, willExceed, mayExceed, close, within
 
-    private var projection: String {
+        var symbol: String {
+            switch self {
+            case .usedUp, .willExceed: return "exclamationmark.triangle.fill"
+            case .mayExceed: return "exclamationmark.circle.fill"
+            case .close: return "gauge.with.dots.needle.67percent"
+            case .within: return "checkmark.circle.fill"
+            }
+        }
+
+        var tint: Color {
+            switch self {
+            case .usedUp, .willExceed: return CardTheme.danger
+            case .mayExceed, .close: return CardTheme.warning
+            case .within: return CardTheme.positive
+            }
+        }
+    }
+
+    static func outcome(for pace: UsagePace) -> Outcome {
+        if pace.spent >= pace.credit { return .usedUp }
+        if pace.projectedLow > pace.credit { return .willExceed }
+        if pace.projectedHigh > pace.credit { return .mayExceed }
+        if pace.projectedHigh > pace.credit * 0.9 { return .close }
+        return .within
+    }
+
+    private var outcome: Outcome { Self.outcome(for: pace) }
+    private var credit: String { Formatting.currency(pace.credit) }
+
+    private var range: String {
         let low = Formatting.currency(pace.projectedLow), high = Formatting.currency(pace.projectedHigh)
         return low == high ? low : "\(low)–\(high)"
     }
 
     private var headline: String {
-        let end = Formatting.shortDate(pace.periodEnd)
-        if pace.spent >= pace.credit { return "Credit used up · on pace for \(Formatting.currency(pace.projected)) by \(end)" }
-        return "On pace for \(projection) by \(end)"
+        switch outcome {
+        case .usedUp: return "Included credit used up"
+        case .willExceed: return "Projected to go over the \(credit) credit"
+        case .mayExceed: return "Could go over the \(credit) credit"
+        case .close: return "Projected to land just under the \(credit) credit"
+        case .within: return "Projected to stay within the \(credit) credit"
+        }
     }
 
     private var detail: String {
-        var parts: [String] = []
-        if let cross = pace.crossDate, pace.spent < pace.credit {
+        let end = Formatting.shortDate(pace.periodEnd)
+        var parts = ["Projected \(range) by \(end) at \(Formatting.currency(pace.averageRate))/day"]
+        if outcome == .usedUp {
+            parts = ["Projected \(Formatting.currency(pace.projected)) by \(end); the rest is billed on demand"]
+        } else if let cross = pace.crossDate {
             parts.append("credit runs out ~\(Formatting.shortDate(cross))")
         }
-        parts.append("\(Formatting.currency(pace.averageRate))/day")
         if let total = pace.lastCycleTotal { parts.append("last cycle \(Formatting.currency(total))") }
         if pace.isEarlyEstimate { parts.append("early estimate") }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Image(systemName: pace.projectedFraction > 1 ? "exclamationmark.triangle.fill" : "speedometer")
-                    .font(.system(size: 11))
-                    .foregroundStyle(color)
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: outcome.symbol)
+                .font(.system(size: 12))
+                .foregroundStyle(outcome.tint)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(headline)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(pace.projectedFraction > 0.9 ? color : CardTheme.emphasis)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(CardTheme.primary)
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(CardTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(detail)
-                .font(.system(size: 11))
-                .foregroundStyle(CardTheme.label)
-                .padding(.leading, 17)
         }
-        .help("Projected from billed days only. Billing posts about a day late, so today isn't counted yet.")
+        .help("Projected from billed days only. Billing posts about a day late, so today isn't counted yet. The range runs from the last three days' rate to the cycle average.")
     }
 }
 

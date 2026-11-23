@@ -13,6 +13,11 @@ struct UsageSection: View {
         return metric?.id == hero?.id ? nil : metric
     }
 
+    private var showsTraffic: Bool {
+        model.traffic != nil || model.trafficError != nil
+            || (!model.trafficUnavailable && model.isRefreshing && model.selectedProject != nil)
+    }
+
     private var accent: Color { CardTheme.accent(for: hero?.rawFraction ?? 0) }
 
     private func caption(for metric: UsageMetric) -> String {
@@ -94,6 +99,11 @@ struct UsageSection: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .cardPanel(cornerRadius: 14, padding: 12)
                     }
+                }
+
+                // Traffic sits with usage: it explains the request-driven lines in Top services below.
+                if showsTraffic {
+                    TrafficSection()
                 }
 
                 let services = model.serviceMetrics

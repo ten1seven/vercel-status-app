@@ -30,6 +30,8 @@ enum Snapshot {
             print("usage-card: \(Int(image.size.width))x\(Int(image.size.height)) pt")
         }
 
+        render(PaceStatesPreview().padding(16), name: "pace-states", width: 380, directory: directory)
+
         let empty = AppModel(startPolling: false, defaults: scratch)
         render(MenuView().environment(empty), name: "menu-no-token", width: 380, directory: directory)
 
@@ -62,5 +64,39 @@ enum Snapshot {
         }
         print("\(name): \(Int(host.bounds.width))x\(Int(host.bounds.height))")
         window.orderOut(nil)
+    }
+}
+
+/// Every pace outcome on one sheet, for checking wording and contrast.
+private struct PaceStatesPreview: View {
+    private func pace(spent: Double, days: [Double]) -> UsagePace {
+        var daily = DailyUsage()
+        for (index, value) in days.enumerated() { daily.byService["Sample", default: [:]][index] = value }
+        let start = Date().addingTimeInterval(-Double(days.count + 1) * 86_400)
+        return UsagePace(daily: daily, spent: spent, credit: 20, periodStart: start,
+                         periodEnd: start.addingTimeInterval(30 * 86_400), previous: nil)!
+    }
+
+    var body: some View {
+        let cases: [(String, UsagePace)] = [
+            ("within", pace(spent: 2.0, days: [0.5, 0.5, 0.5, 0.5])),
+            ("close", pace(spent: 2.5, days: [0.65, 0.6, 0.6, 0.65])),
+            ("may exceed", pace(spent: 2.77, days: [0.97, 0.66, 0.52, 0.61])),
+            ("will exceed", pace(spent: 4.0, days: [1, 1, 1, 1])),
+            ("used up", pace(spent: 21, days: Array(repeating: 21.0 / 20, count: 20))),
+        ]
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(cases, id: \.0) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    CardLabel(item.0)
+                    PaceLine(pace: item.1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardPanel(cornerRadius: 16, padding: 16)
+        .background(CardBackground(accent: .green))
+        .environment(\.colorScheme, .dark)
+        .foregroundStyle(CardTheme.primary)
     }
 }

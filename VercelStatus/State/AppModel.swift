@@ -629,7 +629,7 @@ final class AppModel {
             result.append(StatusMessage(
                 id: "pace-over",
                 kind: .account,
-                title: "On pace to exceed the included credit",
+                title: "Projected to go over the included credit",
                 detail: "Projected \(Formatting.currency(pace.projectedLow))–\(Formatting.currency(pace.projectedHigh)) by \(Formatting.shortDate(pace.periodEnd)); \(Formatting.currency(pace.credit)) would run out\(cross).",
                 date: nil,
                 url: selectedTeam.map { URL(string: "https://vercel.com/\($0.slug)/~/usage")! }))
