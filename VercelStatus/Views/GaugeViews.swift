@@ -269,13 +269,18 @@ struct MoverRow: View {
         return ("equal", CardTheme.secondary)
     }
 
+    /// Each label names both daily rates it compares, so a percentage never stands alone.
     private var tags: String {
-        mover.kinds.map { kind in
+        let now = "\(Formatting.currency(mover.currentPerDay))/day"
+        let then = mover.baselinePerDay.map { "\(Formatting.currency($0))/day" } ?? ""
+        let rateShown = mover.kinds.contains { if case .steady = $0 { return false } else { return true } }
+        return mover.kinds.map { kind in
             switch kind {
-            case .new: return "new this cycle"
-            case .surging(let ratio): return String(format: "%.1f× last cycle's daily rate", ratio)
-            case .falling(let ratio): return "down \(Int(((1 - ratio) * 100).rounded()))% from last cycle"
-            case .steady(let perCycle): return "steady \(Formatting.currency(mover.currentPerDay))/day ≈ \(Formatting.currency(perCycle))/cycle"
+            case .new: return "\(now) now · none at the end of last cycle"
+            case .surging(let ratio): return String(format: "%@ now · %.1f× the %@ at the end of last cycle", now, ratio, then)
+            case .falling(let ratio): return "\(now) now · down \(Int(((1 - ratio) * 100).rounded()))% from \(then) at the end of last cycle"
+            case .steady(let perCycle):
+                return rateShown ? "steady, ≈ \(Formatting.currency(perCycle))/cycle" : "steady \(now) ≈ \(Formatting.currency(perCycle))/cycle"
             }
         }.joined(separator: " · ")
     }
@@ -308,6 +313,72 @@ struct MoverRow: View {
                 }
             }
         }
-        .help(mover.baselinePerDay.map { "\(Formatting.currency(mover.currentPerDay))/day this cycle vs \(Formatting.currency($0))/day over the last week of last cycle." } ?? "")
+        .help("Average daily spend over this cycle's billed days, compared with the average over the last \(UsageMover.baselineDays) days of last cycle.")
+    }
+}
+
+/// Daily metered spend for the cycle: one bar per billed day, empty slots for the days still to come,
+/// and a dashed line at the even-spend budget (credit ÷ cycle days). Days above the budget are tinted.
+struct DailySpendChart: View {
+    let daily: DailyUsage
+    let periodStart: Date
+    let periodEnd: Date
+    /// Spend per day that would exactly use the credit; nil hides the budget line (Hobby, no credit).
+    let budgetPerDay: Double?
+    let accent: Color
+
+    private var cycleDays: Int { max(1, Int((periodEnd.timeIntervalSince(periodStart) / 86_400).rounded())) }
+    private var values: [Double] { (0..<daily.billedDays).map { daily.dayTotal($0) } }
+
+    var body: some View {
+        let values = values
+        let peak = values.enumerated().max { $0.element < $1.element }
+        VStack(alignment: .leading, spacing: 6) {
+            Canvas { context, size in
+                let slots = cycleDays
+                let gap: CGFloat = slots > 24 ? 2 : 3
+                let barWidth = max(1, (size.width - gap * CGFloat(slots - 1)) / CGFloat(slots))
+                let top = max(values.max() ?? 0, (budgetPerDay ?? 0) * 1.25, 0.01)
+
+                for slot in 0..<slots {
+                    let x = CGFloat(slot) * (barWidth + gap)
+                    let radius = min(2, barWidth / 2)
+                    if slot < values.count {
+                        let value = values[slot]
+                        let height = value > 0 ? max(2, size.height * CGFloat(value / top)) : 0
+                        let over = budgetPerDay.map { value > $0 } ?? false
+                        let rect = CGRect(x: x, y: size.height - height, width: barWidth, height: height)
+                        context.fill(Path(roundedRect: rect, cornerRadius: radius),
+                                     with: .color(over ? CardTheme.warning : accent.opacity(0.85)))
+                    } else {
+                        let rect = CGRect(x: x, y: size.height - 2, width: barWidth, height: 2)
+                        context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(.white.opacity(0.1)))
+                    }
+                }
+
+                if let budget = budgetPerDay, budget > 0 {
+                    let y = size.height - size.height * CGFloat(budget / top)
+                    var line = Path()
+                    line.move(to: CGPoint(x: 0, y: y))
+                    line.addLine(to: CGPoint(x: size.width, y: y))
+                    context.stroke(line, with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+            }
+            .frame(height: 56)
+            .accessibilityElement()
+            .accessibilityLabel("Daily spend this cycle")
+
+            HStack {
+                Text(Formatting.shortDate(periodStart))
+                Spacer()
+                if let peak, peak.element > 0 {
+                    Text("peak \(Formatting.currency(peak.element)) on \(Formatting.shortDate(periodStart.addingTimeInterval(Double(peak.offset) * 86_400)))")
+                }
+                Spacer()
+                Text(Formatting.shortDate(periodEnd))
+            }
+            .font(.system(size: 10))
+            .foregroundStyle(CardTheme.tertiary)
+        }
     }
 }

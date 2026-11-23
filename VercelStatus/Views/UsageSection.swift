@@ -86,10 +86,39 @@ struct UsageSection: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
+                if usage.daily.billedDays > 0 {
+                    let budget = model.pace.map { $0.credit / $0.cycleDays }
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            CardLabel("Daily spend")
+                            Spacer()
+                            if let budget {
+                                HStack(spacing: 4) {
+                                    Canvas { context, size in
+                                        var line = Path()
+                                        line.move(to: CGPoint(x: 0, y: size.height / 2))
+                                        line.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                                        context.stroke(line, with: .color(.white.opacity(0.55)),
+                                                       style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                                    }
+                                    .frame(width: 14, height: 6)
+                                    Text("\(Formatting.currency(budget))/day stays within credit")
+                                }
+                                .font(.system(size: 10))
+                                .foregroundStyle(CardTheme.tertiary)
+                            }
+                        }
+                        DailySpendChart(daily: usage.daily, periodStart: usage.periodStart, periodEnd: usage.periodEnd,
+                                        budgetPerDay: budget, accent: accent)
+                            .cardPanel(cornerRadius: 14, padding: 12)
+                    }
+                    .help("Metered spend per billed day. Billing posts about a day late, so today's bar appears tomorrow.")
+                }
+
                 let movers = model.movers
                 if !movers.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        CardLabel("Movers · vs last cycle")
+                        CardLabel("Movers · daily rate vs end of last cycle")
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(movers.enumerated()), id: \.element.id) { index, mover in
                                 if index > 0 { CardHairline().padding(.vertical, 9) }
