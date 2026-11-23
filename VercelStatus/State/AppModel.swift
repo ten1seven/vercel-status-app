@@ -65,6 +65,9 @@ final class AppModel {
     var usageError: String?
     /// Resolved subscription period; re-resolved once it ends or the scope changes.
     var billingCycle: BillingCycle?
+    /// Daily usage for the previous billing cycle, for pace and mover comparisons. Cached per team and
+    /// cycle, because the charges export for a full cycle can run to tens of megabytes.
+    var previousCycleDaily: DailyUsage?
     var platformStatus: StatusPageSummary?
     /// Rolling 24h request volume and errors for the selected project (Observability).
     var traffic: TrafficSummary?
@@ -82,6 +85,8 @@ final class AppModel {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var refreshGeneration = 0
     @ObservationIgnored private var lastNotifiedKey: String?
+    @ObservationIgnored private var previousCycleKey: String?
+    @ObservationIgnored private var previousCycleAttemptAt: Date?
     @ObservationIgnored private var trafficKey: String?
     @ObservationIgnored private var trafficCheckedAt: Date?
 
@@ -145,6 +150,26 @@ final class AppModel {
                 UsageRow(serviceName: "Function Invocations", quantity: 31_000, unit: "invocations", usageValue: 0.02, billed: 0),
             ],
             fetchedAt: Date())
+        // Daily series: spread each sample service over the billed days (billing lags a day), shaped so
+        // the snapshot shows a surging, a new, a falling and a steady service.
+        let billedDays = max(1, Int(Date().timeIntervalSince(cycle.start) / 86_400))
+        var daily = DailyUsage()
+        for row in usage!.rows {
+            for day in 0..<billedDays {
+                let weight = row.serviceName == "Build CPU Minutes" ? Double(billedDays - day) : 1
+                let weights = row.serviceName == "Build CPU Minutes" ? Double(billedDays * (billedDays + 1) / 2) : Double(billedDays)
+                daily.byService[row.serviceName, default: [:]][day] = row.usageValue * weight / weights
+            }
+        }
+        usage!.daily = daily
+        var previous = DailyUsage()
+        for day in 0..<31 {
+            previous.byService["Build CPU Minutes", default: [:]][day] = 0.6
+            previous.byService["Deployment Storage", default: [:]][day] = 0.1
+            previous.byService["Fluid Active CPU", default: [:]][day] = 0.25
+            previous.byService["Fluid Provisioned Memory", default: [:]][day] = 0.05
+        }
+        previousCycleDaily = previous
         platformStatus = try! JSONDecoder().decode(StatusPageSummary.self, from: Data(#"""
         {"status":{"indicator":"minor","description":"Partial System Outage"},"incidents":[{"id":"i1","name":"Elevated build queue times in iad1","status":"monitoring","impact":"minor","shortlink":"https://stspg.io/x","updated_at":"2026-10-27T12:00:00.000Z","incident_updates":[{"status":"monitoring","body":"A fix has been implemented and we are monitoring the results.","created_at":"2026-10-27T12:00:00.000Z"}]}],"scheduled_maintenances":[],"components":[{"id":"c1","name":"Builds","status":"degraded_performance"}]}
         """#.utf8))
@@ -206,6 +231,20 @@ final class AppModel {
                 resetDate: usage.periodEnd))
         }
         return metrics
+    }
+
+    /// Spending pace against the included credit. Nil for Hobby teams or before any usage is billed.
+    var pace: UsagePace? {
+        guard let usage, creditBudget > 0, !isHobbyPlan else { return nil }
+        return UsagePace(daily: usage.daily, spent: usage.usageValue, credit: creditBudget,
+                         periodStart: usage.periodStart, periodEnd: usage.periodEnd, previous: previousCycleDaily)
+    }
+
+    var movers: [UsageMover] {
+        guard let usage else { return [] }
+        let cycleDays = max(1, usage.periodEnd.timeIntervalSince(usage.periodStart) / 86_400)
+        return UsageMover.find(current: usage.daily, previous: previousCycleDaily, cycleDays: cycleDays,
+                               credit: isHobbyPlan ? 0 : creditBudget)
     }
 
     /// Per-service gauges: Hobby included allotments, or share of the credit for paid plans.
@@ -281,6 +320,9 @@ final class AppModel {
         usage = nil
         usageError = nil
         billingCycle = nil
+        previousCycleDaily = nil
+        previousCycleKey = nil
+        previousCycleAttemptAt = nil
         lastNotifiedKey = nil
         clearTraffic()
         Task { await refresh() }
@@ -478,6 +520,7 @@ final class AppModel {
             let charges = try await api.charges(teamId: scopeId, from: cycle.start, to: Date())
             usage = UsageSummary.build(from: charges, periodStart: cycle.start, periodEnd: cycle.end)
             usageError = nil
+            await refreshPreviousCycle(api: api, cycle: cycle)
             usageNote = charges.isEmpty ? "No usage recorded yet this billing cycle." : nil
         } catch {
             // Keep whatever we already have; a failed refresh should not blank the UI.
@@ -489,6 +532,33 @@ final class AppModel {
             }
             usageError = message
             if usage == nil { usageNote = "Usage: \(message)" }
+        }
+    }
+
+    /// Loads last cycle's daily usage once per team and cycle: from the on-disk cache when possible,
+    /// otherwise from the charges API. Failures retry at most every 30 minutes and never block usage.
+    private func refreshPreviousCycle(api: VercelAPI, cycle: BillingCycle) async {
+        let teamId = scopeId
+        let key = "previousCycle.\(teamId).\(Int(cycle.start.timeIntervalSince1970))"
+        if previousCycleKey == key, previousCycleDaily != nil { return }
+        if previousCycleKey != key {
+            previousCycleKey = key
+            previousCycleAttemptAt = nil
+            previousCycleDaily = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(DailyUsage.self, from: $0) }
+            if previousCycleDaily != nil { return }
+        }
+        if let attempt = previousCycleAttemptAt, Date().timeIntervalSince(attempt) < 1800 { return }
+        previousCycleAttemptAt = Date()
+
+        let start = BillingCycle.previousStart(before: cycle.start)
+        do {
+            let charges = try await api.charges(teamId: teamId, from: start, to: cycle.start)
+            guard teamId == scopeId else { return }
+            let daily = DailyUsage.build(from: charges, periodStart: start)
+            previousCycleDaily = daily
+            if let data = try? JSONEncoder().encode(daily) { defaults.set(data, forKey: key) }
+        } catch {
+            // Pace and movers fall back to this cycle alone.
         }
     }
 
@@ -550,6 +620,19 @@ final class AppModel {
                     date: when ?? Formatting.parseISO(maintenance.updatedAt),
                     url: maintenance.shortlink.flatMap(URL.init(string:))))
             }
+        }
+
+        // Flag only when even the slower of the two rates runs past the credit, so a single costly
+        // day doesn't raise an alarm; the pace line under the bar shows the closer calls.
+        if let pace, !pace.isEarlyEstimate, pace.projectedLow > pace.credit, pace.spent < pace.credit {
+            let cross = pace.crossDate.map { " around \(Formatting.shortDate($0))" } ?? ""
+            result.append(StatusMessage(
+                id: "pace-over",
+                kind: .account,
+                title: "On pace to exceed the included credit",
+                detail: "Projected \(Formatting.currency(pace.projectedLow))–\(Formatting.currency(pace.projectedHigh)) by \(Formatting.shortDate(pace.periodEnd)); \(Formatting.currency(pace.credit)) would run out\(cross).",
+                date: nil,
+                url: selectedTeam.map { URL(string: "https://vercel.com/\($0.slug)/~/usage")! }))
         }
 
         for metric in usageMetrics where metric.rawFraction >= 0.75 {

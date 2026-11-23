@@ -296,6 +296,14 @@ struct ContractCommitment: Decodable {
 /// The subscription period usage is measured against. Vercel bills on the team's own cycle,
 /// not the calendar month, so this is resolved from the API where possible.
 struct BillingCycle: Hashable {
+    /// Start of the cycle before the one starting at `start`: one calendar month earlier in Los Angeles
+    /// time, where Vercel anchors billing days.
+    static func previousStart(before start: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return calendar.date(byAdding: .month, value: -1, to: start) ?? start.addingTimeInterval(-30 * 86_400)
+    }
+
     let start: Date
     let end: Date
     /// Where the dates came from, for the UI and for debugging.
@@ -362,6 +370,8 @@ struct UsageSummary: Hashable {
     let subscriptionFees: Double
     let rows: [UsageRow]
     let fetchedAt: Date
+    /// Per-service, per-day usage value for the cycle; drives pace and movers.
+    var daily = DailyUsage()
 
     /// Usage beyond the included credit, which Vercel bills on demand.
     func onDemand(credit: Double) -> Double { max(0, usageValue - credit) }
@@ -400,7 +410,196 @@ struct UsageSummary: Hashable {
         }
         return UsageSummary(periodStart: periodStart, periodEnd: periodEnd, amountDue: amountDue,
                             usageValue: usageValue, creditsApplied: credits, subscriptionFees: fees,
-                            rows: rows, fetchedAt: Date())
+                            rows: rows, fetchedAt: Date(),
+                            daily: DailyUsage.build(from: charges, periodStart: periodStart))
+    }
+}
+
+// MARK: - Usage velocity
+
+/// Metered usage value per service per cycle day (day 0 is the first day of the cycle). Billing rows
+/// cover whole days and post about a day late, so `billedDays` trails the calendar.
+struct DailyUsage: Codable, Hashable {
+    var byService: [String: [Int: Double]] = [:]
+
+    /// Number of cycle days with any billed usage, counted from the first day.
+    var billedDays: Int {
+        (byService.values.flatMap(\.keys).max() ?? -1) + 1
+    }
+
+    func total(for service: String, before day: Int? = nil) -> Double {
+        guard let days = byService[service] else { return 0 }
+        return days.reduce(0) { sum, entry in
+            if let day, entry.key >= day { return sum }
+            return sum + entry.value
+        }
+    }
+
+    func total(before day: Int? = nil) -> Double {
+        byService.keys.reduce(0) { $0 + total(for: $1, before: day) }
+    }
+
+    func dayTotal(_ day: Int) -> Double {
+        byService.values.reduce(0) { $0 + ($1[day] ?? 0) }
+    }
+
+    static func build(from charges: [FocusCharge], periodStart: Date) -> DailyUsage {
+        var result = DailyUsage()
+        for charge in charges where charge.chargeCategory == "Usage" && !charge.isSubscriptionFee {
+            guard let start = Formatting.parseISO(charge.chargePeriodStart) else { continue }
+            // Rows and cycles both start at Los Angeles midnight, but a daylight-saving change shifts rows
+            // by an hour against the cycle start, so round to the nearest day instead of flooring.
+            let day = Int((start.timeIntervalSince(periodStart) / 86_400).rounded())
+            guard day >= 0 else { continue }
+            result.byService[charge.serviceName, default: [:]][day, default: 0] += charge.usageValue
+        }
+        return result
+    }
+}
+
+/// Spending pace against the included credit, projected to the end of the cycle.
+struct UsagePace: Hashable {
+    let spent: Double
+    let credit: Double
+    let billedDays: Int
+    let cycleDays: Double
+    let periodStart: Date
+    let periodEnd: Date
+    /// Average daily spend over the billed days.
+    let averageRate: Double
+    /// Average over the last three billed days; nil until there are enough days to differ from the average.
+    let recentRate: Double?
+    let lastCycleTotal: Double?
+
+    static let recentWindow = 3
+
+    init?(daily: DailyUsage, spent: Double, credit: Double, periodStart: Date, periodEnd: Date, previous: DailyUsage?) {
+        let billed = daily.billedDays
+        guard credit > 0, billed > 0 else { return nil }
+        self.spent = spent
+        self.credit = credit
+        self.billedDays = billed
+        self.cycleDays = max(1, periodEnd.timeIntervalSince(periodStart) / 86_400)
+        self.periodStart = periodStart
+        self.periodEnd = periodEnd
+        self.averageRate = spent / Double(billed)
+        if billed > Self.recentWindow {
+            let recent = (billed - Self.recentWindow..<billed).reduce(0) { $0 + daily.dayTotal($1) }
+            self.recentRate = recent / Double(Self.recentWindow)
+        } else {
+            self.recentRate = nil
+        }
+        self.lastCycleTotal = previous.flatMap { $0.billedDays > 0 ? $0.total() : nil }
+    }
+
+    var remainingDays: Double { max(0, cycleDays - Double(billedDays)) }
+    /// Where spend would be after the billed days if usage were spread evenly across the credit.
+    var expectedFraction: Double { min(1, Double(billedDays) / cycleDays) }
+    var projected: Double { spent + averageRate * remainingDays }
+    var projectedLow: Double { spent + min(averageRate, recentRate ?? averageRate) * remainingDays }
+    var projectedHigh: Double { spent + max(averageRate, recentRate ?? averageRate) * remainingDays }
+    var projectedFraction: Double { projected / credit }
+    var isEarlyEstimate: Bool { billedDays < 3 }
+
+    /// Day the average rate reaches the credit, if it does before the cycle ends.
+    var crossDate: Date? {
+        guard projected > credit, averageRate > 0 else { return nil }
+        let days = credit / averageRate
+        guard days < cycleDays else { return nil }
+        return periodStart.addingTimeInterval(max(days, Double(billedDays)) * 86_400)
+    }
+}
+
+/// A service whose daily spend stands out against the end of last cycle, or runs at a fixed daily cost.
+struct UsageMover: Identifiable, Hashable {
+    enum Kind: Hashable {
+        case new
+        case surging(ratio: Double)
+        case falling(ratio: Double)
+        case steady(perCycle: Double)
+    }
+
+    let serviceName: String
+    /// Spend so far this cycle.
+    let current: Double
+    let currentPerDay: Double
+    /// Average daily spend over the last week of the previous cycle.
+    let baselinePerDay: Double?
+    let kinds: [Kind]
+    let tip: String?
+
+    var id: String { serviceName }
+
+    var isIncrease: Bool {
+        !kinds.contains { if case .falling = $0 { return true } else { return false } }
+    }
+
+    /// Days at the end of the previous cycle used as the baseline. Comparing against the same point
+    /// last cycle misreads services that started partway through it.
+    static let baselineDays = 7
+
+    static func tip(for service: String) -> String? {
+        let name = service.lowercased()
+        if name.hasPrefix("deployment storage") { return "Grows with every deployment kept. A retention policy lowers it." }
+        if name.hasPrefix("observability") { return "Billed per event while Observability is enabled." }
+        if name.hasPrefix("build cpu") { return "Every build counts, including preview branches." }
+        if name.hasPrefix("fast origin transfer") { return "Traffic between the CDN and functions; cache misses add to it." }
+        if name.hasPrefix("isr writes") { return "Revalidations and on-demand cache updates." }
+        if name.hasPrefix("fluid active cpu") || name.hasPrefix("fluid provisioned memory") { return "Function compute; check slow or busy routes." }
+        return nil
+    }
+
+    static func find(current: DailyUsage, previous: DailyUsage?, cycleDays: Double, credit: Double, limit: Int = 4) -> [UsageMover] {
+        let billed = current.billedDays
+        guard billed > 0 else { return [] }
+        // A fixed daily cost is worth calling out once it would take a noticeable bite out of a cycle.
+        let steadyFloor = credit > 0 ? credit * 0.1 : 2
+        let baselineRange: Range<Int>? = previous.flatMap { previous in
+            let days = previous.billedDays
+            return days > 0 ? max(0, days - baselineDays)..<days : nil
+        }
+
+        var services = Set(current.byService.keys)
+        if let previous { services.formUnion(previous.byService.keys) }
+
+        var result: [UsageMover] = []
+        for service in services {
+            let now = current.total(for: service)
+            let perDay = now / Double(billed)
+            let baseline: Double? = baselineRange.map { range in
+                let days = previous?.byService[service] ?? [:]
+                return range.reduce(0) { $0 + (days[$1] ?? 0) } / Double(range.count)
+            }
+            var kinds: [Kind] = []
+
+            if let baseline {
+                if baseline < 0.005 {
+                    if now >= 0.10 { kinds.append(.new) }
+                } else if now >= 0.10, perDay / baseline >= 1.75 {
+                    kinds.append(.surging(ratio: perDay / baseline))
+                } else if baseline >= 0.10, perDay / baseline <= 0.5 {
+                    kinds.append(.falling(ratio: perDay / baseline))
+                }
+            }
+
+            if billed >= 3, let days = current.byService[service] {
+                let values = (0..<billed).map { days[$0] ?? 0 }
+                let mean = values.reduce(0, +) / Double(values.count)
+                let spread = (values.max() ?? 0) - (values.min() ?? 0)
+                if mean >= 0.05, spread <= mean * 0.15, mean * cycleDays >= steadyFloor {
+                    kinds.append(.steady(perCycle: mean * cycleDays))
+                }
+            }
+
+            guard !kinds.isEmpty else { continue }
+            result.append(UsageMover(serviceName: service, current: now, currentPerDay: perDay,
+                                     baselinePerDay: baseline, kinds: kinds, tip: tip(for: service)))
+        }
+        // Increases first by spend, then falls by how much they used to cost.
+        return Array(result.sorted { a, b in
+            if a.isIncrease != b.isIncrease { return a.isIncrease }
+            return a.isIncrease ? a.current > b.current : (a.baselinePerDay ?? 0) > (b.baselinePerDay ?? 0)
+        }.prefix(limit))
     }
 }
 

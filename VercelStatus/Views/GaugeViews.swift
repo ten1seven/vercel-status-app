@@ -74,6 +74,7 @@ struct HeroGauge: View {
     let metric: UsageMetric
     let caption: String
     let accent: Color
+    var pace: UsagePace? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -93,8 +94,12 @@ struct HeroGauge: View {
                 }
                 Spacer(minLength: 0)
             }
-            CardBar(fraction: metric.fraction, color: accent, height: 10)
+            CardBar(fraction: metric.fraction, color: accent, height: 10, marker: pace?.expectedFraction)
                 .animation(.easeOut(duration: 0.3), value: metric.fraction)
+                .help(pace.map { "The tick marks even spending: \(Formatting.currency($0.credit * $0.expectedFraction)) after \($0.billedDays) billed day\($0.billedDays == 1 ? "" : "s")." } ?? "")
+            if let pace {
+                PaceLine(pace: pace)
+            }
         }
         .cardPanel(cornerRadius: 16, padding: 16)
     }
@@ -160,5 +165,111 @@ struct ServiceRow: View {
                     height: 5)
                 .animation(.easeOut(duration: 0.3), value: metric.fraction)
         }
+    }
+}
+
+/// Projection under the credit bar: where this cycle lands at the current pace.
+struct PaceLine: View {
+    let pace: UsagePace
+
+    private var color: Color { GaugeStyle.color(for: pace.projectedFraction) }
+
+    private var projection: String {
+        let low = Formatting.currency(pace.projectedLow), high = Formatting.currency(pace.projectedHigh)
+        return low == high ? low : "\(low)–\(high)"
+    }
+
+    private var headline: String {
+        let end = Formatting.shortDate(pace.periodEnd)
+        if pace.spent >= pace.credit { return "Credit used up · on pace for \(Formatting.currency(pace.projected)) by \(end)" }
+        return "On pace for \(projection) by \(end)"
+    }
+
+    private var detail: String {
+        var parts: [String] = []
+        if let cross = pace.crossDate, pace.spent < pace.credit {
+            parts.append("credit runs out ~\(Formatting.shortDate(cross))")
+        }
+        parts.append("\(Formatting.currency(pace.averageRate))/day")
+        if let total = pace.lastCycleTotal { parts.append("last cycle \(Formatting.currency(total))") }
+        if pace.isEarlyEstimate { parts.append("early estimate") }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Image(systemName: pace.projectedFraction > 1 ? "exclamationmark.triangle.fill" : "speedometer")
+                    .font(.system(size: 11))
+                    .foregroundStyle(color)
+                Text(headline)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(pace.projectedFraction > 0.9 ? color : CardTheme.emphasis)
+            }
+            Text(detail)
+                .font(.system(size: 11))
+                .foregroundStyle(CardTheme.label)
+                .padding(.leading, 17)
+        }
+        .help("Projected from billed days only. Billing posts about a day late, so today isn't counted yet.")
+    }
+}
+
+/// One service whose spend stands out.
+struct MoverRow: View {
+    let mover: UsageMover
+
+    private var symbol: (name: String, color: Color) {
+        for kind in mover.kinds {
+            switch kind {
+            case .new: return ("sparkles", .purple)
+            case .surging: return ("arrow.up.right", .orange)
+            case .falling: return ("arrow.down.right", .green)
+            case .steady: break
+            }
+        }
+        return ("equal", CardTheme.secondary)
+    }
+
+    private var tags: String {
+        mover.kinds.map { kind in
+            switch kind {
+            case .new: return "new this cycle"
+            case .surging(let ratio): return String(format: "%.1f× last cycle's daily rate", ratio)
+            case .falling(let ratio): return "down \(Int(((1 - ratio) * 100).rounded()))% from last cycle"
+            case .steady(let perCycle): return "steady \(Formatting.currency(mover.currentPerDay))/day ≈ \(Formatting.currency(perCycle))/cycle"
+            }
+        }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol.name)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(symbol.color)
+                .frame(width: 14)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(mover.serviceName)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                    Spacer()
+                    Text(Formatting.currency(mover.current))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                }
+                Text(tags)
+                    .font(.system(size: 11))
+                    .foregroundStyle(CardTheme.secondary)
+                if let tip = mover.tip {
+                    Text(tip)
+                        .font(.system(size: 10))
+                        .foregroundStyle(CardTheme.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .help(mover.baselinePerDay.map { "\(Formatting.currency(mover.currentPerDay))/day this cycle vs \(Formatting.currency($0))/day over the last week of last cycle." } ?? "")
     }
 }

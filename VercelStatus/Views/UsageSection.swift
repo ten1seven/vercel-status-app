@@ -61,7 +61,8 @@ struct UsageSection: View {
                 }
 
                 if let hero {
-                    HeroGauge(metric: hero, caption: caption(for: hero), accent: accent)
+                    HeroGauge(metric: hero, caption: caption(for: hero), accent: accent,
+                              pace: hero.id == "credit" ? model.pace : nil)
                 }
 
                 HStack(spacing: 10) {
@@ -79,6 +80,21 @@ struct UsageSection: View {
                              detail: "resets \(Formatting.shortDate(usage.periodEnd))")
                 }
                 .fixedSize(horizontal: false, vertical: true)
+
+                let movers = model.movers
+                if !movers.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        CardLabel("Movers · vs last cycle")
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(movers.enumerated()), id: \.element.id) { index, mover in
+                                if index > 0 { CardHairline().padding(.vertical, 9) }
+                                MoverRow(mover: mover)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .cardPanel(cornerRadius: 14, padding: 12)
+                    }
+                }
 
                 let services = model.serviceMetrics
                 if services.isEmpty {

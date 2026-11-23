@@ -97,6 +97,8 @@ struct CardBar: View, Animatable {
     var fraction: Double
     let color: Color
     var height: CGFloat = 10
+    /// Optional tick (0...1) marking where the fill "should" be, e.g. the even-spend pace point.
+    var marker: Double? = nil
 
     var animatableData: Double {
         get { fraction }
@@ -113,7 +115,16 @@ struct CardBar: View, Animatable {
                 let fill = Path(roundedRect: CGRect(x: 0, y: 0, width: width, height: size.height), cornerRadius: size.height / 2)
                 context.fill(fill, with: .color(color))
             }
+            if let marker {
+                let x = (size.width * max(0, min(1, marker))).clamped(to: 1...(size.width - 1))
+                let tick = CGRect(x: x - 1, y: 0, width: 2, height: size.height)
+                context.fill(Path(roundedRect: tick, cornerRadius: 1), with: .color(.white.opacity(0.9)))
+            }
         }
         .frame(height: height)
     }
+}
+
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self { min(max(self, range.lowerBound), range.upperBound) }
 }
