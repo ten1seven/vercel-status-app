@@ -1,10 +1,12 @@
 import SwiftUI
+import AppKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var tokenField = ""
     @State private var tokenSaved = false
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         @Bindable var model = model
@@ -120,8 +122,18 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
+        .modifier(ScrollContentHeightReader(height: $contentHeight))
+        // A grouped Form is a scroll view underneath; it only scrolls when its frame is shorter than its
+        // content. Fit the content when there's room, but never exceed the space above the Dock.
+        .frame(width: 460, height: min(contentHeight > 0 ? contentHeight : Self.fallbackHeight, Self.maxHeight))
+    }
+
+    /// Assumed content height until the form reports its own (always on macOS 14); capped by `maxHeight`.
+    private static let fallbackHeight: CGFloat = 1200
+
+    /// The screen area clear of the menu bar and Dock, less room for the title bar and some breathing room.
+    private static var maxHeight: CGFloat {
+        (NSScreen.main?.visibleFrame.height ?? 800) - 48
     }
 
     private func saveToken() {
@@ -133,6 +145,23 @@ struct SettingsView: View {
         Task {
             try? await Task.sleep(for: .seconds(3))
             tokenSaved = false
+        }
+    }
+}
+
+/// Reports the height of a scroll view's content (macOS 15+); leaves the binding untouched on macOS 14.
+private struct ScrollContentHeightReader: ViewModifier {
+    @Binding var height: CGFloat
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
+            } action: { _, newHeight in
+                height = newHeight
+            }
+        } else {
+            content
         }
     }
 }
