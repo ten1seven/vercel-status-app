@@ -318,7 +318,7 @@ struct MoverRow: View {
 }
 
 /// Daily metered spend for the cycle: one bar per billed day, empty slots for the days still to come,
-/// and a dashed line at the even-spend budget (credit ÷ cycle days). Days above the budget are tinted.
+/// and a dashed line at the even-spend budget (credit ÷ cycle days). Days at or under it are green, days over it amber.
 struct DailySpendChart: View {
     let daily: DailyUsage
     let periodStart: Date
@@ -346,10 +346,12 @@ struct DailySpendChart: View {
                     if slot < values.count {
                         let value = values[slot]
                         let height = value > 0 ? max(2, size.height * CGFloat(value / top)) : 0
-                        let over = budgetPerDay.map { value > $0 } ?? false
+                        // With a budget, colour says which side of the line the day landed on; without one
+                        // (Hobby), bars follow the card accent.
+                        let color: Color = budgetPerDay.map { value > $0 ? CardTheme.warning : CardTheme.positive }
+                            ?? accent.opacity(0.85)
                         let rect = CGRect(x: x, y: size.height - height, width: barWidth, height: height)
-                        context.fill(Path(roundedRect: rect, cornerRadius: radius),
-                                     with: .color(over ? CardTheme.warning : accent.opacity(0.85)))
+                        context.fill(Path(roundedRect: rect, cornerRadius: radius), with: .color(color))
                     } else {
                         let rect = CGRect(x: x, y: size.height - 2, width: barWidth, height: 2)
                         context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(.white.opacity(0.1)))
