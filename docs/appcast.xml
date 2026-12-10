@@ -2,5 +2,23 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>Vercel Status Updates</title>
+    <item>
+      <title>Version 1.0.0</title>
+      <sparkle:version>2</sparkle:version>
+      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Wed, 09 Dec 2026 18:51:39 -0700</pubDate>
+      <description><![CDATA[
+        <ul>
+          <li><strong>The first public release.</strong> Your Vercel usage credit with pace and projection, a daily spend chart, spending movers, traffic and errors, deployments, platform incidents and a shareable usage card.</li>
+          <li><strong>Updates itself.</strong> From now on new versions arrive through this updater.</li>
+        </ul>
+      ]]></description>
+      <enclosure
+        url="https://github.com/ten1seven/vercel-status-app/releases/download/v1.0.0/VercelStatus.zip"
+        sparkle:edSignature="2sEr8RyxnqSFFJPpb6omwQkSvl7eX+wGVqo/djwI78fxfbfVbuyFUrKhMQ8IHyFf0az6QEMn866+dLfQC6O0CA=="
+        length="2882042"
+        type="application/octet-stream"/>
+    </item>
   </channel>
 </rss>
