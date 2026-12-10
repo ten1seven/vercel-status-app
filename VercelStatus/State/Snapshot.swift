@@ -20,9 +20,9 @@ enum Snapshot {
         let model = AppModel(startPolling: false, defaults: scratch)
         model.loadSampleData()
 
-        render(MenuView().environment(model), name: "menu", width: 380, directory: directory)
+        render(MenuView().environment(model).environment(Updater(enabled: false)), name: "menu", width: 380, directory: directory)
         render(MenuBarLabel(model: model).padding(4), name: "menubar-label", width: nil, directory: directory)
-        render(SettingsView().environment(model), name: "settings", width: 460, directory: directory)
+        render(SettingsView().environment(model).environment(Updater(enabled: false)), name: "settings", width: 460, directory: directory)
 
         if let card = UsageCardExporter.makeView(from: model), let image = UsageCardExporter.render(card),
            let png = UsageCardExporter.pngData(image) {
@@ -32,8 +32,15 @@ enum Snapshot {
 
         render(PaceStatesPreview().padding(16), name: "pace-states", width: 380, directory: directory)
 
+        // The whole menu without the sample's refresh errors, for the website.
+        model.usageError = nil
+        model.lastError = nil
+        MenuView.maxContentHeight = 4000
+        render(MenuView().environment(model).environment(Updater(enabled: false)), name: "menu-full", width: 380, directory: directory)
+        MenuView.maxContentHeight = 480
+
         let empty = AppModel(startPolling: false, defaults: scratch)
-        render(MenuView().environment(empty), name: "menu-no-token", width: 380, directory: directory)
+        render(MenuView().environment(empty).environment(Updater(enabled: false)), name: "menu-no-token", width: 380, directory: directory)
 
         scratch.removePersistentDomain(forName: suite)
         exit(0)

@@ -5,6 +5,11 @@ options:
     macOS: "14.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
+packages:
+  # Auto-updates from the appcast on the project's GitHub Pages site.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.6.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -20,6 +25,8 @@ targets:
   VercelStatus:
     type: application
     platform: macOS
+    dependencies:
+      - package: Sparkle
     sources:
       - path: VercelStatus
         excludes:
@@ -35,6 +42,11 @@ targets:
         LSMinimumSystemVersion: "14.0"
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: ""
+        # Sparkle: the appcast lives on the GitHub Pages site, and updates must be signed with this key.
+        SUFeedURL: https://ten1seven.github.io/vercel-status-app/appcast.xml
+        SUPublicEDKey: aprpUzDB+sjRI1sqvgZj5ApeBxRaAq+jaQsdtMVioDc=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jeremyfields.VercelStatus

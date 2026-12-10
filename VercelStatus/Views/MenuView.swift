@@ -2,12 +2,13 @@ import SwiftUI
 
 struct MenuView: View {
     @Environment(AppModel.self) private var model
+    @Environment(Updater.self) private var updater
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openURL) private var openURL
     @State private var contentHeight: CGFloat = 0
 
     static let width: CGFloat = 380
-    static let maxContentHeight: CGFloat = 480
+    static var maxContentHeight: CGFloat = 480
 
     private var accent: Color {
         CardTheme.accent(for: model.primaryMetric?.rawFraction ?? 0)
@@ -34,6 +35,10 @@ struct MenuView: View {
                 .frame(height: min(max(contentHeight, 1), Self.maxContentHeight))
             } else {
                 onboarding
+            }
+            if let version = updater.availableVersion {
+                CardHairline()
+                updateBanner(version)
             }
             CardHairline()
             footer
@@ -115,6 +120,23 @@ struct MenuView: View {
             }
         }
         .padding(16)
+    }
+
+    private func updateBanner(_ version: String) -> some View {
+        Button { updater.checkForUpdates() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .foregroundStyle(CardTheme.positive)
+                Text("Version \(version) is available")
+                Spacer()
+                Text("Update…").foregroundStyle(CardTheme.secondary)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
     }
 
     private var footer: some View {

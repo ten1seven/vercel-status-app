@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vercel Status: your Vercel usage and deployments in your Mac's menu bar</title>
+<meta name="description" content="A free, unofficial macOS menu bar app that tracks your Vercel usage credit with pace and projections, spending movers, traffic and errors, deployments and platform incidents.">
+<meta property="og:title" content="Vercel Status">
+<meta property="og:description" content="Your Vercel usage credit, spending pace, deployments and incidents in your Mac's menu bar.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ten1seven.github.io/vercel-status-app/">
+<meta property="og:image" content="https://ten1seven.github.io/vercel-status-app/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Vercel Status: see the bill before it's a bill. The menu bar popup showing 39% of the included credit used.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://ten1seven.github.io/vercel-status-app/img/og.png">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root {
+    --bg: #050506;
+    --ink: #f4f4f5;
+    --muted: #a1a1aa;
+    --faint: #63636b;
+    --line: rgba(255,255,255,.09);
+    --card: rgba(255,255,255,.035);
+    --green: #5fd27a;
+    --green-hi: #8ee6a1;
+    --amber: #ffbd61;
+    --red: #ff857a;
+    --blue: #6aa8ff;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, "Segoe UI", sans-serif;
+    --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Geist Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.55 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; height: auto; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 6px; }
+
+  /* ---------- backdrop: green glow over a fine grid ---------- */
+  .glow {
+    position: absolute; inset: 0 0 auto 0; height: 1400px; z-index: -1; overflow: hidden;
+    background:
+      radial-gradient(900px 520px at 82% -8%, rgba(95,210,122,.22), transparent 62%),
+      radial-gradient(700px 420px at 4% 20%, rgba(106,168,255,.06), transparent 60%),
+      linear-gradient(#0b0c0d, var(--bg) 80%);
+  }
+  .glow::before {
+    content: ""; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(900px 600px at 70% 10%, #000, transparent 75%);
+            mask-image: radial-gradient(900px 600px at 70% 10%, #000, transparent 75%);
+  }
+
+  /* ---------- nav ---------- */
+  nav { max-width: 1180px; margin: 0 auto; padding: 22px 28px; display: flex; align-items: center; gap: 12px; }
+  nav .brand { display: flex; align-items: center; gap: 10px; font: 600 17px var(--display); text-decoration: none; }
+  nav .brand img { width: 30px; height: 30px; }
+  nav .spacer { flex: 1; }
+  nav a.link { color: var(--muted); text-decoration: none; font-size: 15px; padding: 6px 10px; }
+  nav a.link:hover { color: var(--ink); }
+
+  /* ---------- hero ---------- */
+  .hero {
+    max-width: 1180px; margin: 0 auto; padding: 56px 28px 0;
+    display: grid; grid-template-columns: 1.05fr .95fr; gap: 40px; align-items: start;
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font: 600 13px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--green-hi);
+    background: rgba(95,210,122,.08); border: 1px solid rgba(95,210,122,.25);
+    padding: 6px 12px; border-radius: 999px;
+  }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+  h1 { font: 800 clamp(46px, 6.4vw, 84px)/.98 var(--display); letter-spacing: -.045em; margin: 22px 0; }
+  h1 .grad {
+    background: linear-gradient(100deg, #fff 5%, var(--green-hi) 55%, var(--green) 95%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lede { font-size: 20px; color: var(--muted); max-width: 540px; margin: 0 0 34px; }
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    font: 650 17px var(--display); text-decoration: none; color: #050506;
+    background: linear-gradient(180deg, #fff, #d9d9de);
+    padding: 15px 26px; border-radius: 12px;
+    box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 10px 34px -10px rgba(95,210,122,.6);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 16px 44px -10px rgba(95,210,122,.85); }
+  .btn svg { width: 18px; height: 18px; }
+  .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+  .meta { color: var(--faint); font-size: 14px; }
+  .meta b { color: var(--muted); font-weight: 500; }
+
+  .stage { position: relative; }
+  .menubar {
+    height: 34px; border-radius: 10px 10px 0 0;
+    background: rgba(24,24,27,.78); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--line); border-bottom: none;
+    display: flex; align-items: center; justify-content: flex-end; gap: 18px;
+    padding: 0 16px; font: 500 13.5px var(--sans); color: #e8e8ea;
+  }
+  .menubar .faded { color: #85858c; }
+  .menubar .item { display: flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; background: rgba(255,255,255,.14); }
+  .menubar .item span { font-variant-numeric: tabular-nums; min-width: 2.6em; }
+  /* The menu bar glyph: triangle plus a small usage gauge, as the app draws it. */
+  .mb-gauge { display: flex; align-items: center; gap: 4px; }
+  .mb-gauge svg { width: 12px; height: 11px; }
+  .mb-gauge .track { width: 22px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.3); overflow: hidden; }
+  .mb-gauge .fill { height: 100%; width: 39%; background: #fff; border-radius: 3px; transition: width .6s ease; }
+  .mb-gauge .warn { display: none; }
+  .mb-gauge.over svg.tri { display: none; }
+  .mb-gauge.over .warn { display: block; }
+  .popup {
+    position: relative; margin: 8px 40px 0 auto; width: min(380px, 100%);
+    border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 40px 80px -20px rgba(0,0,0,.9), 0 0 0 .5px rgba(0,0,0,.6), 0 0 120px -30px rgba(95,210,122,.4);
+    -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent);
+    transform: translateY(14px); opacity: 0; animation: drop .9s .25s cubic-bezier(.2,.8,.2,1) forwards;
+  }
+  @keyframes drop { to { transform: none; opacity: 1; } }
+
+  /* ---------- service ticker ---------- */
+  .ticker {
+    margin-top: 90px; border-block: 1px solid var(--line); overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  }
+  .ticker .track { display: flex; gap: 46px; width: max-content; padding: 16px 0; animation: scroll 70s linear infinite; }
+  .ticker span { font: 500 14.5px var(--mono); color: var(--faint); white-space: nowrap; display: flex; gap: 10px; align-items: center; }
+  .ticker span i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); opacity: .7; }
+  @keyframes scroll { to { transform: translateX(-50%); } }
+
+  /* ---------- sections ---------- */
+  section { max-width: 1180px; margin: 0 auto; padding: 110px 28px 0; }
+  .kicker { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--green-hi); margin: 0 0 12px; }
+  h2 { font: 750 clamp(32px, 4vw, 50px)/1.05 var(--display); letter-spacing: -.035em; margin: 0 0 18px; }
+  .sub { color: var(--muted); font-size: 19px; max-width: 640px; margin: 0; }
+
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 50px; }
+  .feature {
+    background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.015));
+    border: 1px solid var(--line); border-radius: 18px; padding: 26px 24px 24px;
+    transition: border-color .2s, transform .2s;
+  }
+  .feature:hover { border-color: rgba(95,210,122,.4); transform: translateY(-3px); }
+  .feature .ico {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 18px;
+    background: rgba(95,210,122,.12); color: var(--green);
+  }
+  .feature .ico.a { background: rgba(255,189,97,.12); color: var(--amber); }
+  .feature .ico.b { background: rgba(106,168,255,.12); color: var(--blue); }
+  .feature .ico.w { background: rgba(255,255,255,.08); color: var(--ink); }
+  .feature .ico svg { width: 22px; height: 22px; }
+  .feature h3 { font: 680 19px var(--display); margin: 0 0 6px; letter-spacing: -.01em; }
+  .feature p { color: var(--muted); font-size: 15.5px; margin: 0; }
+
+  .bar { margin-top: 18px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); position: relative; }
+  .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--green); width: 39%; }
+  .bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; background: #fff; left: 70%; }
+  .bar-caption { display: flex; justify-content: space-between; color: var(--faint); font-size: 12.5px; margin-top: 8px; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; }
+  .shot {
+    border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); max-width: 420px; margin: 0 auto;
+    box-shadow: 0 50px 100px -30px rgba(0,0,0,.95), 0 0 140px -40px rgba(95,210,122,.3);
+  }
+  .shot.wide { max-width: 560px; }
+  .list { list-style: none; padding: 0; margin: 28px 0 0; }
+  .list li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 16px; }
+  .list li:last-child { border-bottom: none; }
+  .list li strong { color: var(--ink); font-weight: 600; }
+  .list li .k { flex: none; width: 22px; color: var(--green-hi); font-family: var(--mono); }
+
+  /* ---------- pace demo ---------- */
+  .panel { border: 1px solid var(--line); border-radius: 18px; background: var(--card); padding: 22px; }
+  .pace-head { display: flex; align-items: baseline; gap: 12px; }
+  .pace-head b { font: 800 46px/1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .pace-head span { color: var(--muted); font-size: 15px; }
+  .pace-bar { margin: 16px 0 14px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.08); position: relative; }
+  .pace-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--green); transition: width .3s, background .3s; }
+  .pace-bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; background: #fff; }
+  .verdict { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
+  .verdict .ic { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #050506; background: var(--green); margin-top: 2px; }
+  .verdict.over .ic { background: var(--amber); }
+  .verdict strong { display: block; }
+  .verdict span { color: var(--muted); font-size: 14px; }
+  .chart { position: relative; display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 22px; padding-top: 8px; }
+  .chart .col { flex: 1; border-radius: 2px 2px 0 0; background: var(--green); opacity: .85; transition: height .3s, background .3s; }
+  .chart .col.over { background: var(--amber); }
+  .chart .col.future { background: none; border-bottom: 2px dashed rgba(255,255,255,.18); height: 0 !important; }
+  .chart .line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed rgba(255,255,255,.5); transition: bottom .3s; }
+  .chart-caption { display: flex; justify-content: space-between; color: var(--faint); font-size: 12.5px; margin-top: 8px; }
+  .slider { margin-top: 22px; display: grid; gap: 8px; }
+  .slider label { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+  .slider label output { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--green); }
+
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 32px; }
+  .stat { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--card); }
+  .stat b { display: block; font: 800 34px/1 var(--display); letter-spacing: -.03em; }
+  .stat span { color: var(--muted); font-size: 14px; }
+
+  .final { margin: 130px auto 0; max-width: 1180px; padding: 0 28px; }
+  .final .card {
+    position: relative; overflow: hidden; text-align: center; border-radius: 28px; padding: 80px 28px;
+    border: 1px solid rgba(95,210,122,.22);
+    background: radial-gradient(700px 300px at 50% 0%, rgba(95,210,122,.2), transparent 70%), linear-gradient(180deg, #0f1210, #080909);
+  }
+  .final img.icon { width: 112px; height: 112px; margin: 0 auto 22px; filter: drop-shadow(0 20px 40px rgba(0,0,0,.6)); }
+  .final .sub { margin: 0 auto 32px; }
+  .final .cta { justify-content: center; }
+  .steps { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px 28px; margin-top: 30px; color: var(--muted); font-size: 15px; }
+  .steps b { color: var(--green-hi); font-family: var(--display); margin-right: 6px; }
+  code { font: 14px var(--mono); background: rgba(255,255,255,.07); padding: 2px 6px; border-radius: 5px; color: var(--ink); }
+
+  footer {
+    max-width: 1180px; margin: 0 auto; padding: 50px 28px 60px; color: var(--faint); font-size: 13.5px;
+    display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between;
+  }
+  footer a { color: var(--muted); }
+
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.8,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+
+  @media (max-width: 920px) {
+    .hero, .split { grid-template-columns: 1fr; }
+    .popup { margin: 8px auto 0; }
+    .features { grid-template-columns: 1fr 1fr; }
+    .split .shot { order: 2; }
+  }
+  @media (max-width: 600px) {
+    .features, .stat-row { grid-template-columns: 1fr; }
+    .menubar .faded { display: none; }
+    nav a.link { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { animation: none !important; transition: none !important; }
+    .popup, .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="glow" aria-hidden="true"></div>
+
+<nav>
+  <a class="brand" href="#"><img src="img/icon.png" alt="">Vercel Status</a>
+  <span class="spacer"></span>
+  <a class="link" href="#features">Features</a>
+  <a class="link" href="#pace">Pace</a>
+  <a class="link" href="#deployments">Deployments</a>
+  <a class="link" href="https://github.com/ten1seven/vercel-status-app">GitHub</a>
+</nav>
+
+<header class="hero">
+  <div>
+    <span class="eyebrow"><span class="dot"></span>Free for macOS · Unofficial</span>
+    <h1>See the bill <span class="grad">before it's a bill.</span></h1>
+    <p class="lede">Vercel Status sits in your Mac's menu bar and watches your Vercel account:
+      <strong>how much of this cycle's credit you've used, where you'll land by renewal,</strong>
+      which services are suddenly costing more, and whether your latest deploy went out.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/ten1seven/vercel-status-app/releases/latest/download/VercelStatus.zip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg>
+        Download for Mac
+      </a>
+      <span class="meta"><b class="version">Version 1.0</b> · macOS 14 or later · Apple silicon &amp; Intel</span>
+    </div>
+  </div>
+
+  <div class="stage" aria-label="The app's menu bar item and its popup">
+    <div class="menubar">
+      <span class="faded">Wed 9:41 AM</span>
+      <span class="item">
+        <span class="mb-gauge" id="mb-gauge" aria-hidden="true">
+          <svg class="tri" viewBox="0 0 12 11"><path d="M6 0 12 11H0z" fill="#fff"/></svg>
+          <svg class="warn" viewBox="0 0 12 11"><path d="M6 0 12 11H0z" fill="#ffbd61"/><path d="M6 4v3.2" stroke="#050506" stroke-width="1.4" stroke-linecap="round"/><circle cx="6" cy="9" r=".8" fill="#050506"/></svg>
+          <span class="track"><span class="fill" id="mb-fill"></span></span>
+        </span>
+        <span id="mb-pct">39%</span>
+      </span>
+    </div>
+    <img class="popup" src="img/popup.jpg" width="380" height="800"
+         alt="The Vercel Status popup with sample data: 39% of the $20 included credit used and projected to stay within it, on-demand charges, days left, a daily spend chart, spending movers and 24 hours of traffic">
+  </div>
+</header>
+
+<div class="ticker" aria-hidden="true"><div class="track" id="ticker"></div></div>
+
+<section id="features">
+  <p class="kicker reveal">The dashboard's numbers, always on screen</p>
+  <h2 class="reveal">No more surprise overages.</h2>
+  <p class="sub reveal">Paste a Vercel access token once and pick a team. It's stored in your Keychain, and the app reads the same
+    billing data as <code>vercel usage</code>, plus deployments, traffic and the public status page.</p>
+
+  <div class="features">
+    <div class="feature reveal">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6"/></svg></div>
+      <h3>Credit and spend limit</h3>
+      <p>The $20 Pro credit and your Spend Management limit as gauges, with on-demand charges and days left in your real billing cycle.</p>
+    </div>
+    <div class="feature reveal">
+      <div class="ico a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></div>
+      <h3>Pace and projection</h3>
+      <p>A tick marks where even spending would be, and a projected range for the cycle tells you whether you'll stay within the credit.</p>
+      <div class="bar" aria-label="39% used, even pace at 70%"><i></i><b></b></div>
+      <div class="bar-caption"><span>39% used</span><span>even pace 70%</span></div>
+    </div>
+    <div class="feature reveal">
+      <div class="ico b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></div>
+      <h3>Movers</h3>
+      <p>Services whose daily spend jumped (or dropped) against last cycle, and fixed daily costs worth knowing about, each with a tip.</p>
+    </div>
+    <div class="feature reveal">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+      <h3>Traffic and errors</h3>
+      <p>24 hours of requests and 5xx errors for your project, with errors on their own scale so a handful stays visible next to thousands.</p>
+    </div>
+    <div class="feature reveal">
+      <div class="ico w"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 22 20H2z"/></svg></div>
+      <h3>Deployments</h3>
+      <p>Your latest production deploy, its commit and build time, and recent previews, with a notification when production finishes or fails.</p>
+    </div>
+    <div class="feature reveal">
+      <div class="ico a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+      <h3>Messages that matter</h3>
+      <p>Platform incidents and maintenance, usage past 75%, account restrictions, failed deployments and sustained error rates.</p>
+    </div>
+  </div>
+</section>
+
+<section id="pace">
+  <div class="split">
+    <div>
+      <p class="kicker reveal">Where you're headed, not just where you are</p>
+      <h2 class="reveal">Know by day 10 how day 30 ends.</h2>
+      <p class="sub reveal">Billing posts about a day late, so the app projects the cycle from billed days, as a range between the cycle
+        average and the last three days. Bars turn amber on days that spent faster than the credit allows.</p>
+      <ul class="list reveal">
+        <li><span class="k">│</span><span><strong>The pace tick</strong> on the gauge marks where even spending would put you today.</span></li>
+        <li><span class="k">→</span><span><strong>A projected range</strong> with the daily rate, last cycle's total and the date the credit would run out.</span></li>
+        <li><span class="k">!</span><span><strong>A message</strong> as soon as even the slower rate runs past the credit.</span></li>
+      </ul>
+    </div>
+    <div class="panel reveal" aria-label="Interactive example of the pace projection">
+      <div class="pace-head"><b id="p-pct">39%</b><span>of included credit used · <span id="p-amt">$7.71</span> / $20.00</span></div>
+      <div class="pace-bar"><i id="p-fill"></i><b id="p-tick"></b></div>
+      <div class="verdict" id="p-verdict"><span class="ic">✓</span><span><strong id="p-title"></strong><span id="p-detail"></span></span></div>
+      <div class="chart" id="p-chart"><div class="line" id="p-line"></div></div>
+      <div class="chart-caption"><span>Nov 19</span><span>- - - $0.67/day stays within credit</span><span>Dec 19</span></div>
+      <div class="slider">
+        <label for="p-rate">Recent daily spend <output id="p-rate-out">$0.39</output></label>
+        <input id="p-rate" type="range" min="0.1" max="1.4" step="0.01" value="0.39">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="movers">
+  <div class="split">
+    <img class="shot reveal" src="img/movers.jpg" width="380" height="360" loading="lazy"
+         alt="Sample data: Movers showing ISR Writes new this cycle at $0.61 and Fluid Active CPU down 97%, above a 24-hour traffic chart with 103K requests, 70 5xx errors and a 0.07% error rate">
+    <div>
+      <p class="kicker reveal">What changed?</p>
+      <h2 class="reveal">Catch the service that just woke up.</h2>
+      <p class="sub reveal">Each service's daily rate is compared with the last week of the previous cycle. New charges, anything
+        running 1.75× faster, and anything down by half get called out, with a short note on what drives that cost.</p>
+      <div class="stat-row reveal">
+        <div class="stat"><b>60 s</b><span>between refreshes</span></div>
+        <div class="stat"><b>10 s</b><span>while a build runs</span></div>
+        <div class="stat"><b>$0</b><span>free and open source</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="deployments">
+  <div class="split">
+    <div>
+      <p class="kicker reveal">Did it ship?</p>
+      <h2 class="reveal">Deploys and incidents, one click away.</h2>
+      <p class="sub reveal">Pick a project and its latest production deployment sits in the menu: state, commit, branch, author and build
+        time, with links to visit or inspect it. Recent previews are listed below, and the status page is watched for you.</p>
+      <ul class="list reveal">
+        <li><span class="k">●</span><span><strong>Building, ready or failed,</strong> refreshed every 10 seconds while a build is in progress.</span></li>
+        <li><span class="k">↗</span><span><strong>Visit or Inspect</strong> any deployment straight from the menu.</span></li>
+        <li><span class="k">⚠</span><span><strong>Platform incidents</strong> from vercel-status.com turn the menu bar glyph into a warning.</span></li>
+      </ul>
+    </div>
+    <img class="shot reveal" src="img/deploys.jpg" width="380" height="540" loading="lazy"
+         alt="Sample data: the Deployment section with a ready production deploy of marketing-site, a preview building and one that failed, and Messages listing a Vercel incident and the failed deployment">
+  </div>
+</section>
+
+<section id="share">
+  <div class="split">
+    <img class="shot wide reveal" src="img/usage-card.jpg" width="720" height="736" loading="lazy"
+         alt="Sample shareable usage card: 39% of included credit used, on-demand charges, metered usage, days remaining and top services by share of credit">
+    <div>
+      <p class="kicker reveal">For the team channel</p>
+      <h2 class="reveal">Share the cycle as a card.</h2>
+      <p class="sub reveal">The share button turns this cycle's numbers into a crisp 1440px image: credit used, on-demand charges, days
+        left and the top services. Save it to Downloads or copy it to the clipboard.</p>
+    </div>
+  </div>
+</section>
+
+<div class="final">
+  <div class="card reveal">
+    <img class="icon" src="img/icon.png" alt="">
+    <h2>Stay under the line.</h2>
+    <p class="sub">Free, signed and notarized by Apple, and it keeps itself up to date. Needs a Vercel access token; usage needs a team you can see billing for.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/ten1seven/vercel-status-app/releases/latest/download/VercelStatus.zip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg>
+        Download for Mac
+      </a>
+      <a class="btn ghost" href="https://github.com/ten1seven/vercel-status-app/releases">Release notes</a>
+    </div>
+    <div class="steps"><span><b>1</b>Drag to Applications</span><span><b>2</b>Create a token at vercel.com/account/tokens</span><span><b>3</b>Paste it in Settings and pick a team</span></div>
+  </div>
+</div>
+
+<footer>
+  <span>Vercel Status · <span class="version">Version 1.0</span> · Made in Colorado.</span>
+  <span>An independent, unofficial app. Not made by, endorsed by or affiliated with Vercel Inc. Vercel is a trademark of Vercel Inc.</span>
+  <a href="https://github.com/ten1seven/vercel-status-app">Source on GitHub</a>
+</footer>
+
+<script>
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const money = v => '$' + v.toFixed(2);
+
+// ---------- ticker of services the app tracks (twice, for a seamless loop) ----------
+const SERVICES = ['Build CPU Minutes', 'ISR Writes', 'Fluid Active CPU', 'Deployment Storage', 'Fast Origin Transfer',
+  'Function Invocations', 'Edge Requests', 'Image Optimization', 'Fluid Provisioned Memory', 'Fast Data Transfer', 'Blob Storage'];
+const ticker = document.getElementById('ticker');
+for (let r = 0; r < 2; r++) SERVICES.forEach(name => {
+  const s = document.createElement('span'); s.innerHTML = '<i></i>'; s.append(name); ticker.appendChild(s);
+});
+
+// ---------- pace demo: a 30-day cycle on day 21, $20 credit ----------
+const CREDIT = 20, DAYS = 30, TODAY = 21, BUDGET = CREDIT / DAYS;
+const els = id => document.getElementById(id);
+const chart = els('p-chart');
+const cols = [];
+for (let d = 0; d < DAYS; d++) { const c = document.createElement('div'); c.className = 'col'; chart.appendChild(c); cols.push(c); }
+const MAX = 1.5;
+els('p-line').style.bottom = (BUDGET / MAX * 112) + 'px';
+
+function paceDemo(rate, syncMenuBar = true) {
+  // Early days run a little higher and ease toward the chosen recent rate.
+  const daily = Array.from({ length: TODAY }, (_, d) => {
+    const start = Math.max(rate, .66);
+    return start + (rate - start) * Math.min(1, d / (TODAY - 4));
+  });
+  const spent = daily.reduce((a, b) => a + b, 0);
+  const avg = spent / TODAY;
+  const remaining = DAYS - TODAY;
+  const lo = spent + Math.min(avg, rate) * remaining, hi = spent + Math.max(avg, rate) * remaining;
+  const pct = spent / CREDIT;
+  els('p-pct').textContent = Math.round(pct * 100) + '%';
+  els('p-amt').textContent = money(spent);
+  els('p-fill').style.width = Math.min(pct, 1) * 100 + '%';
+  els('p-fill').style.background = pct >= 1 ? 'var(--amber)' : 'var(--green)';
+  els('p-tick').style.left = (TODAY / DAYS * 100) + '%';
+  els('p-rate-out').textContent = money(rate);
+  const over = Math.min(lo, hi) > CREDIT;
+  els('p-verdict').classList.toggle('over', over);
+  els('p-verdict').querySelector('.ic').textContent = over ? '!' : '✓';
+  if (spent >= CREDIT) {
+    els('p-title').textContent = 'Past the $20.00 credit';
+    els('p-detail').textContent = `${money(spent - CREDIT)} in on-demand charges so far · projected ${money(lo)} by Dec 19`;
+  } else if (over) {
+    const runOut = Math.max(0, Math.ceil((CREDIT - spent) / rate));
+    const day = new Date(2026, 10, 19 + TODAY + runOut);
+    els('p-title').textContent = 'On pace to pass the $20.00 credit';
+    els('p-detail').textContent = `Projected ${money(lo)}–${money(hi)} · the credit runs out around ${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  } else if (Math.max(lo, hi) > CREDIT) {
+    els('p-title').textContent = 'Close to the $20.00 credit';
+    els('p-detail').textContent = `Projected ${money(lo)}–${money(hi)} by Dec 19 at ${money(rate)}/day`;
+  } else {
+    els('p-title').textContent = 'Projected to stay within the $20.00 credit';
+    els('p-detail').textContent = `Projected ${money(lo)}–${money(hi)} by Dec 19 at ${money(rate)}/day`;
+  }
+  els('p-detail').style.display = 'block';
+  cols.forEach((c, d) => {
+    if (d >= TODAY) { c.className = 'col future'; return; }
+    c.className = 'col' + (daily[d] > BUDGET ? ' over' : '');
+    c.style.height = Math.min(daily[d] / MAX, 1) * 112 + 'px';
+  });
+  if (!syncMenuBar) return;
+  // Once someone plays with the demo, the menu bar mirrors it.
+  els('mb-fill').style.width = Math.min(pct, 1) * 100 + '%';
+  els('mb-pct').textContent = Math.round(pct * 100) + '%';
+  els('mb-gauge').classList.toggle('over', pct >= 1);
+}
+const slider = els('p-rate');
+slider.addEventListener('input', () => paceDemo(+slider.value));
+paceDemo(+slider.value, false);
+
+// ---------- reveal on scroll ----------
+(() => {
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+})();
+
+// Show the newest version from the appcast. no-cache: Pages lets browsers reuse it for 10 minutes.
+fetch('appcast.xml', { cache: 'no-cache' }).then(r => r.text()).then(t => {
+  const v = new DOMParser().parseFromString(t, 'application/xml').getElementsByTagName('sparkle:shortVersionString')[0];
+  if (v) document.querySelectorAll('.version').forEach(el => el.textContent = 'Version ' + v.textContent);
+}).catch(() => {});
+</script>
+</body>
+</html>

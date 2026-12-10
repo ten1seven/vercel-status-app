@@ -1,6 +1,8 @@
 # Vercel Status
 
-A macOS menu bar app that shows the state of your Vercel account at a glance:
+**[Download the latest release](https://github.com/ten1seven/vercel-status-app/releases/latest/download/VercelStatus.zip)** · [Website](https://ten1seven.github.io/vercel-status-app/)
+
+An unofficial macOS menu bar app that shows the state of your Vercel account at a glance:
 
 - **Usage gauge in the menu bar**: a small progress bar (plus optional percentage) tracking how much of your monthly usage credit you've consumed this billing period. It turns into a warning sign once the limit is exceeded or Vercel has a major incident.
 - **Usage** in the dropdown: large gauges for the $20 Pro monthly credit and your spend-management limit with "resets in" countdowns, the amount due so far, and per-service bars (Hobby teams see each resource against its included allotment).
@@ -11,8 +13,15 @@ A macOS menu bar app that shows the state of your Vercel account at a glance:
 - **Shareable usage image**: the share button in the Usage section renders the cycle's stats as a dark 1440px-wide PNG card (credit gauge, on-demand charges, days remaining, top services) that you can save to Downloads or copy to the clipboard.
 - **Messages**: active Vercel platform incidents and scheduled maintenance, usage warnings at 75% and over, account restrictions, failed deployments for the selected project, and any API errors.
 - Optional macOS notifications when a production deployment finishes or fails, and launch at login.
+- **Updates**: Sparkle checks the appcast on the website once a day and installs updates signed with the project's key. A banner in the menu says when one is waiting; Settings has Check for Updates… and the daily-check toggle.
 
-Built with SwiftUI (`MenuBarExtra`) for macOS 14+. No third-party dependencies.
+Built with SwiftUI (`MenuBarExtra`) for macOS 14+, universal (Apple silicon and Intel). The only dependency is [Sparkle](https://sparkle-project.org) for updates.
+
+Not made by, endorsed by or affiliated with Vercel Inc.
+
+## Install
+
+Download `VercelStatus.zip` from the [latest release](https://github.com/ten1seven/vercel-status-app/releases/latest), unzip it, drag Vercel Status to Applications and open it. It's signed with a Developer ID and notarized by Apple. Then follow [Setup](#setup).
 
 ## Requirements
 
@@ -30,13 +39,17 @@ open build/DerivedData/Build/Products/Release/VercelStatus.app
 
 Or open `VercelStatus.xcodeproj` in Xcode and press Run.
 
-### Install a packaged copy
+### Local packaged copy
 
-```bash
-scripts/package.sh
-```
+`scripts/package.sh` builds a Release copy into `dist/` and zips it, signed with the Apple Development certificate, for local installs. Debug builds and copies run from DerivedData never update themselves.
 
-This builds a Release app into `dist/VercelStatus.app` and zips it as `dist/VercelStatus-<version>.zip`. Drag the app into `/Applications` and open it. It is signed with the same development certificate as debug builds, so both share the stored token. To give the app to other people you would sign it with a Developer ID certificate and notarize it; that is not set up here.
+## Releasing
+
+`scripts/release.sh 1.0.1` bumps the version in `project.yml` (and commits it), builds a universal Release, signs it with Developer ID and hardened runtime (Sparkle's helpers inside out, then the app), notarizes and staples it, checks it with Gatekeeper, and signs the zip for Sparkle. It needs the Developer ID certificate, the `notarytool-profile` notary credential and the Sparkle key (keychain account `vercel-status`) on this Mac. `--dry-run` builds and signs the current version without notarizing or committing.
+
+Then add an `<item>` to `docs/appcast.xml` with the printed `edSignature` and `length`, tag the version, upload `build/release/VercelStatus.zip` to a GitHub release with that tag, and push `main`, in that order so the appcast never points at a missing zip. The website (`docs/`, on GitHub Pages) reads the newest version from the appcast. Its screenshots come from `--snapshot` (`menu-full.png` and `usage-card.png`), and `swift scripts/render-og.swift` re-renders its social preview image.
+
+The Sparkle private key lives only in this Mac's login keychain. Back it up (`generate_keys --account vercel-status -x key.txt`, from `build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin`) and keep it somewhere safe: without it, installed copies can't be updated.
 
 ### Code signing
 
@@ -54,7 +67,7 @@ build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelSta
 Snapshot mode uses a scratch `UserDefaults` suite, so the sample team and project it loads never overwrite the app's real settings.
 ```
 
-This writes `menu.png`, `menubar-label.png`, `settings.png`, `usage-card.png` (the shareable image), and `menu-no-token.png`, then exits.
+This writes `menu.png`, `menu-full.png` (the whole menu without the sample's refresh errors, for the website), `menubar-label.png`, `settings.png`, `usage-card.png` (the shareable image), `pace-states.png` and `menu-no-token.png`, then exits.
 
 To debug usage numbers, `--dump-usage <dir>` writes the raw team, user, contract-commitment, and 45-day charge responses for the selected scope to files using the token already in the Keychain (the token itself is not written):
 
@@ -106,7 +119,10 @@ and resize `/tmp/icon-1024.png` into `VercelStatus/Assets.xcassets/AppIcon.appic
 ```
 project.yml                 xcodegen spec (generates VercelStatus.xcodeproj)
 scripts/package.sh          Builds and zips a Release app into dist/
+scripts/release.sh          Developer ID build, notarization and Sparkle signature for a release
 scripts/render-icon.swift   Draws the app icon artwork
+scripts/render-og.swift     Draws the website's social preview image
+docs/                       The website (GitHub Pages) and the Sparkle appcast
 VercelStatus/Assets.xcassets  App icon set
 VercelStatus/
   VercelStatusApp.swift     App entry: MenuBarExtra + Settings scene
@@ -114,6 +130,7 @@ VercelStatus/
   Services/VercelAPI.swift  REST client (bearer auth, error envelope, JSONL parsing)
   Services/StatusPageAPI.swift
   Services/Keychain.swift   Token storage
+  Services/Updater.swift    Sparkle auto-updates and the menu's update banner
   State/AppModel.swift      Observable state, polling, notifications, launch at login
   State/Formatting.swift    Date, duration, currency and quantity formatting
   State/Snapshot.swift      --snapshot mode: renders views with sample data to PNG
