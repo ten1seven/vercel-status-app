@@ -3,6 +3,23 @@
   <channel>
     <title>Vercel Status Updates</title>
     <item>
+      <title>Version 1.0.1</title>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 10 Dec 2026 13:43:21 -0700</pubDate>
+      <description><![CDATA[
+        <ul>
+          <li><strong>Works with Notchbar.</strong> If Notchbar is installed, the gauge's readout shows there when the menu bar item is hidden behind the notch.</li>
+        </ul>
+      ]]></description>
+      <enclosure
+        url="https://github.com/ten1seven/vercel-status-app/releases/download/v1.0.1/VercelStatus.zip"
+        sparkle:edSignature="tVTtnEzCnXSOnAP06a7nWHCoesD+fO7EufYiaqksVDokrEj6XuZwdbJzaw06SD1Chcsid2eF+kbQvAO5N3z3Ag=="
+        length="2904757"
+        type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 1.0.0</title>
       <sparkle:version>2</sparkle:version>
       <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
