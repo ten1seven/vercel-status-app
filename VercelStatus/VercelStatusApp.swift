@@ -10,6 +10,9 @@ struct VercelStatusApp: App {
         Snapshot.runIfRequested()
         _model = State(initialValue: AppModel())
         _updater = State(initialValue: Updater())
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { NotchbarBridge.remove() }
+        }
     }
 
     var body: some Scene {

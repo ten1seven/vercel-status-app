@@ -692,6 +692,8 @@ final class AppModel {
         }
 
         messages = result
+        // Only the live, polling model publishes; snapshots render sample data.
+        if pollTask != nil { NotchbarBridge.publish(self) }
     }
 
     // MARK: Notifications

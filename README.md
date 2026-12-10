@@ -131,6 +131,7 @@ VercelStatus/
   Services/StatusPageAPI.swift
   Services/Keychain.swift   Token storage
   Services/Updater.swift    Sparkle auto-updates and the menu's update banner
+  Services/NotchbarBridge.swift  Publishes the gauge readout to Notchbar, if it's installed
   State/AppModel.swift      Observable state, polling, notifications, launch at login
   State/Formatting.swift    Date, duration, currency and quantity formatting
   State/Snapshot.swift      --snapshot mode: renders views with sample data to PNG
