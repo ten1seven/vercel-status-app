@@ -120,17 +120,17 @@ final class AppModel {
         user = try! JSONDecoder().decode(UserResponse.self, from: Data(#"""
         {"user":{"id":"u1","username":"jeremy","name":"Jeremy Fields","email":"jeremy@example.com","defaultTeamId":"team_1"}}
         """#.utf8)).user
-        teams = [Team(id: "team_1", slug: "viget", name: "Viget", billing: .init(plan: "pro", period: nil))]
+        teams = [Team(id: "team_1", slug: "acme", name: "Acme", billing: .init(plan: "pro", period: nil))]
         scopeId = "team_1"
         projects = [Project(id: "prj_1", name: "marketing-site", framework: "nextjs", updatedAt: 1,
-                            link: .init(type: "github", org: "viget", repo: "marketing-site", productionBranch: "main"))]
+                            link: .init(type: "github", org: "acme", repo: "marketing-site", productionBranch: "main"))]
         selectedProjectId = "prj_1"
         let now = Date().timeIntervalSince1970 * 1000
         let deployments = try! JSONDecoder().decode(DeploymentsResponse.self, from: Data("""
         {"deployments":[
-        {"uid":"dpl_1","name":"marketing-site","url":"marketing-site-abc.vercel.app","created":\(now - 3_600_000),"createdAt":\(now - 3_600_000),"buildingAt":\(now - 3_595_000),"ready":\(now - 3_520_000),"readyState":"READY","target":"production","inspectorUrl":"https://vercel.com/viget/marketing-site/dpl_1","creator":{"uid":"u1","username":"jeremy"},"meta":{"githubCommitMessage":"Tighten hero copy and fix nav spacing on mobile","githubCommitRef":"main","githubCommitSha":"9f3c2a1b7d4e","githubCommitAuthorLogin":"jeremyfields"}},
-        {"uid":"dpl_2","name":"marketing-site","url":null,"created":\(now - 300_000),"createdAt":\(now - 300_000),"buildingAt":\(now - 290_000),"readyState":"BUILDING","target":null,"inspectorUrl":"https://vercel.com/viget/marketing-site/dpl_2","creator":{"uid":"u1","username":"jeremy"},"meta":{"githubCommitMessage":"Experiment with new pricing table","githubCommitRef":"feature/pricing","githubCommitSha":"1a2b3c4d5e6f"}},
-        {"uid":"dpl_3","name":"marketing-site","url":"x.vercel.app","created":\(now - 86_400_000),"createdAt":\(now - 86_400_000),"readyState":"ERROR","errorMessage":"Command \\"npm run build\\" exited with 1","target":null,"inspectorUrl":"https://vercel.com/viget/marketing-site/dpl_3","creator":{"uid":"u1"},"meta":{"githubCommitRef":"fix/typo","githubCommitMessage":"Fix typo"}}
+        {"uid":"dpl_1","name":"marketing-site","url":"marketing-site-abc.vercel.app","created":\(now - 3_600_000),"createdAt":\(now - 3_600_000),"buildingAt":\(now - 3_595_000),"ready":\(now - 3_520_000),"readyState":"READY","target":"production","inspectorUrl":"https://vercel.com/acme/marketing-site/dpl_1","creator":{"uid":"u1","username":"jeremy"},"meta":{"githubCommitMessage":"Tighten hero copy and fix nav spacing on mobile","githubCommitRef":"main","githubCommitSha":"9f3c2a1b7d4e","githubCommitAuthorLogin":"jeremyfields"}},
+        {"uid":"dpl_2","name":"marketing-site","url":null,"created":\(now - 300_000),"createdAt":\(now - 300_000),"buildingAt":\(now - 290_000),"readyState":"BUILDING","target":null,"inspectorUrl":"https://vercel.com/acme/marketing-site/dpl_2","creator":{"uid":"u1","username":"jeremy"},"meta":{"githubCommitMessage":"Experiment with new pricing table","githubCommitRef":"feature/pricing","githubCommitSha":"1a2b3c4d5e6f"}},
+        {"uid":"dpl_3","name":"marketing-site","url":"x.vercel.app","created":\(now - 86_400_000),"createdAt":\(now - 86_400_000),"readyState":"ERROR","errorMessage":"Command \\"npm run build\\" exited with 1","target":null,"inspectorUrl":"https://vercel.com/acme/marketing-site/dpl_3","creator":{"uid":"u1"},"meta":{"githubCommitRef":"fix/typo","githubCommitMessage":"Fix typo"}}
         ]}
         """.utf8)).deployments
         latestProduction = deployments.first
