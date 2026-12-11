@@ -25,6 +25,25 @@ struct VercelStatusApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        // The scene modifiers that make this a dropdown stand-in need macOS 15, as does Notchbar itself.
+        if #available(macOS 15, *) {
+            Window("Vercel Status", id: MenuPopup.windowID) {
+                MenuPopup()
+                    .environment(model)
+                    .environment(updater)
+            }
+            .windowStyle(.plain)
+            .windowResizability(.contentSize)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+            // Top centre of the display, just under the menu bar: where the dropdown would hang beside a notch.
+            .defaultWindowPlacement { content, context in
+                let size = content.sizeThatFits(.unspecified)
+                let visible = context.defaultDisplay.visibleRect
+                return WindowPlacement(CGPoint(x: visible.midX - size.width / 2, y: visible.minY + 6))
+            }
+        }
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -35,6 +54,7 @@ struct VercelStatusApp: App {
 
 struct MenuBarLabel: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         // The menu bar label only reliably renders a single Image plus Text, so the glyph and gauge
@@ -55,6 +75,12 @@ struct MenuBarLabel: View {
                         .monospacedDigit()
                 }
             }
+        }
+        // vercelstatus://open, which Notchbar opens when its row is clicked. See MenuPopup.
+        .onOpenURL { _ in
+            guard #available(macOS 15, *) else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: MenuPopup.windowID)
         }
     }
 }

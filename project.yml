@@ -42,6 +42,11 @@ targets:
         LSMinimumSystemVersion: "14.0"
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: ""
+        # vercelstatus://open shows the dropdown in its own window; Notchbar opens it when its row is clicked.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.jeremyfields.VercelStatus
+            CFBundleURLSchemes:
+              - vercelstatus
         # Sparkle: the appcast lives on the GitHub Pages site, and updates must be signed with this key.
         SUFeedURL: https://ten1seven.github.io/vercel-status-app/appcast.xml
         SUPublicEDKey: aprpUzDB+sjRI1sqvgZj5ApeBxRaAq+jaQsdtMVioDc=
