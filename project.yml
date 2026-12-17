@@ -36,8 +36,8 @@ targets:
       properties:
         CFBundleDisplayName: Vercel Status
         CFBundleName: VercelStatus
-        CFBundleShortVersionString: "1.0.3"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.0.4"
+        CFBundleVersion: "6"
         LSUIElement: true
         LSMinimumSystemVersion: "14.0"
         LSApplicationCategoryType: public.app-category.developer-tools
