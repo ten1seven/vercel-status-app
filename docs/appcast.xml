@@ -3,6 +3,24 @@
   <channel>
     <title>Vercel Status Updates</title>
     <item>
+      <title>Version 1.0.3</title>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 17 Dec 2026 12:39:02 -0700</pubDate>
+      <description><![CDATA[
+        <ul>
+          <li><strong>Lighter in the background.</strong> Much less CPU use between refreshes. Usage, your account and the project list now update at most every 15 minutes; the refresh button still fetches everything right away.</li>
+          <li><strong>Fixed:</strong> switching teams while usage was loading could show the previous team's numbers.</li>
+        </ul>
+      ]]></description>
+      <enclosure
+        url="https://github.com/ten1seven/vercel-status-app/releases/download/v1.0.3/VercelStatus.zip"
+        sparkle:edSignature="EzDf9CqjLCO1dIQdR0843aMMcCuz5PCjHbaRlwTaQAHwljJ2qWx57bbQ26VPtpoWko9OGeLxWoeM53sP6P5yCw=="
+        length="2963581"
+        type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 1.0.2</title>
       <sparkle:version>4</sparkle:version>
       <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
