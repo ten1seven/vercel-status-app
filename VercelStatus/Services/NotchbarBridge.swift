@@ -48,6 +48,18 @@ enum NotchbarBridge {
                 var url: String?
             }
         }
+        /// What's going on, for Ohm, Notchbar's desktop pet. Not shown in the notch.
+        var activity: [Activity]?
+
+        struct Activity: Encodable {
+            /// Stays the same from `working` to how it ended, and is the alert's when there's one about it.
+            var id: String
+            /// working, succeeded or failed.
+            var state: String
+            var kind = "deploy"
+            var title: String?
+            var url: String?
+        }
     }
 
     private static var lastAlert: Payload.Alert?
@@ -134,6 +146,7 @@ enum NotchbarBridge {
             payload.live = .init(startedAt: building.createdDate.timeIntervalSince1970.rounded())
         }
         payload.alert = lastAlert
+        payload.activity = activity(for: model)
         guard let data = try? JSONEncoder().encode(payload) else { return }
         guard data != lastWritten || lastWriteDate < Date().addingTimeInterval(-ttl / 3) else { return }
         do {
@@ -143,6 +156,33 @@ enum NotchbarBridge {
         } catch {
             NSLog("Vercel Status: couldn't publish to Notchbar: \(error.localizedDescription)")
         }
+    }
+
+    /// Deployments seen under way, so old ones that ended before then aren't announced.
+    private static var startedDeployments: Set<String> = []
+    /// One this new is announced even if it ended between two polls.
+    private static let recent: TimeInterval = 10 * 60
+
+    /// Deployments under way and how they ended, previews included. Notchbar acts out each ending once per id.
+    private static func activity(for model: AppModel) -> [Payload.Activity]? {
+        var list: [Payload.Activity] = []
+        for deployment in model.recentDeployments {
+            let state: String
+            switch deployment.readyState {
+            case .building, .initializing, .queued:
+                startedDeployments.insert(deployment.id)
+                state = "working"
+            case .ready: state = "succeeded"
+            case .error: state = "failed"
+            case .blocked, .canceled, .deleted, .unknown: continue
+            }
+            guard startedDeployments.contains(deployment.id) || Date().timeIntervalSince(deployment.createdDate) < recent else { continue }
+            list.append(.init(id: "deploy-\(deployment.id)", state: state,
+                              title: "\(deployment.name) · \(deployment.target == "production" ? "Production" : "Preview")",
+                              url: deployment.inspectorUrl))
+        }
+        startedDeployments.formIntersection(model.recentDeployments.map(\.id))
+        return list.isEmpty ? nil : Array(list.prefix(50))
     }
 
     /// On quit, so Notchbar falls back to reading the menu bar item straight away.
