@@ -102,7 +102,7 @@ build/DerivedData/Build/Products/Debug/VercelStatus.app/Contents/MacOS/VercelSta
 - **Billing cycles follow your subscription date, not the calendar month.** The dashboard's "N days remaining in cycle" counts to your renewal date. The app resolves the cycle from the contract-commitments endpoint, an undocumented `billing.period` on the team if present, or the period of the platform-fee and credit rows in recent charges. If none of those work it falls back to the calendar month and flags "cycle not detected"; pick the start day under Settings → Usage limits in that case.
 - **The Observability query API is undocumented.** It appears in Vercel's OpenAPI spec without a description, and the scope shape was confirmed against the live API. It may change. Requests returning 402, 403 or 404 hide the Traffic section and are retried hourly.
 - **Dashboard notifications are not exposed by the REST API.** Vercel has no public endpoint for the bell-icon inbox, so the Messages section is built from the public status page, account flags returned by `/v2/user`, and failed deployments of the selected project.
-- The app polls every 60 seconds by default (configurable), and every 10 seconds while a build is in progress.
+- The app polls every 60 seconds by default (configurable), and every 10 seconds while a build is in progress. Usage, the account and the project list change slowly, so those are fetched at most every 15 minutes; the refresh button fetches everything.
 
 ### App icon
 

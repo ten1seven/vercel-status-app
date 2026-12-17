@@ -445,8 +445,17 @@ struct DailyUsage: Codable, Hashable {
 
     static func build(from charges: [FocusCharge], periodStart: Date) -> DailyUsage {
         var result = DailyUsage()
+        // Thousands of rows share a few dozen start dates, and parsing one is slow; parse each once.
+        var parsed: [String: Date?] = [:]
         for charge in charges where charge.chargeCategory == "Usage" && !charge.isSubscriptionFee {
-            guard let start = Formatting.parseISO(charge.chargePeriodStart) else { continue }
+            let start: Date?
+            if let known = parsed[charge.chargePeriodStart] {
+                start = known
+            } else {
+                start = Formatting.parseISO(charge.chargePeriodStart)
+                parsed[charge.chargePeriodStart] = .some(start)
+            }
+            guard let start else { continue }
             // Rows and cycles both start at Los Angeles midnight, but a daylight-saving change shifts rows
             // by an hour against the cycle start, so round to the nearest day instead of flooring.
             let day = Int((start.timeIntervalSince(periodStart) / 86_400).rounded())

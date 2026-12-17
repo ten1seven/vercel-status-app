@@ -35,7 +35,7 @@ final class AppModel {
     }
     /// Day of month the billing cycle starts (1–28). 0 means detect it from the API.
     var billingCycleDay: Int {
-        didSet { defaults.set(billingCycleDay, forKey: "billingCycleDay"); billingCycle = nil }
+        didSet { defaults.set(billingCycleDay, forKey: "billingCycleDay"); billingCycle = nil; usageKey = nil }
     }
     var notifyOnDeploymentChange: Bool {
         didSet {
@@ -89,10 +89,20 @@ final class AppModel {
     @ObservationIgnored private var previousCycleAttemptAt: Date?
     @ObservationIgnored private var trafficKey: String?
     @ObservationIgnored private var trafficCheckedAt: Date?
+    /// Scope and cycle setting the last completed usage check was for, and when it ran.
+    @ObservationIgnored private var usageKey: String?
+    @ObservationIgnored private var usageCheckedAt: Date?
+    /// Scope the account, teams and projects were last loaded for, and when.
+    @ObservationIgnored private var accountKey: String?
+    @ObservationIgnored private var accountCheckedAt: Date?
 
     /// Traffic changes slowly relative to the 60s poll, and each refresh is a query; fetch at most this often.
     static let trafficInterval: TimeInterval = 300
     static let trafficUnavailableRetry: TimeInterval = 3600
+    /// Charges post about a day late and the export can be large, so there is no point fetching every poll.
+    static let usageInterval: TimeInterval = 900
+    /// The account, teams and project list rarely change.
+    static let accountInterval: TimeInterval = 900
 
     // MARK: Init
 
@@ -302,7 +312,7 @@ final class AppModel {
             Keychain.saveToken(trimmed)
             hasToken = true
         }
-        Task { await refresh() }
+        Task { await refresh(force: true) }
     }
 
     func currentToken() -> String? { Keychain.readToken() }
@@ -324,6 +334,8 @@ final class AppModel {
         previousCycleKey = nil
         previousCycleAttemptAt = nil
         lastNotifiedKey = nil
+        usageKey = nil
+        accountKey = nil
         clearTraffic()
         Task { await refresh() }
     }
@@ -369,7 +381,7 @@ final class AppModel {
         }
     }
 
-    /// `force` bypasses the traffic throttle (the manual refresh button).
+    /// `force` bypasses the account, usage and traffic throttles (the manual refresh button, a new token).
     func refresh(force: Bool = false) async {
         refreshGeneration += 1
         let generation = refreshGeneration
@@ -387,48 +399,15 @@ final class AppModel {
             hasToken = true
             let api = VercelAPI(token: token)
 
-            do {
-                let fetchedUser = try await api.currentUser()
-                user = fetchedUser
-                if defaults.string(forKey: "scopeId") == nil, let defaultTeam = fetchedUser.defaultTeamId {
-                    scopeId = defaultTeam   // first run: default to the account's default team
-                }
-            } catch {
-                errors.append("Account: \(error.localizedDescription)")
-            }
-
-            do {
-                teams = try await api.teams()
-                // A stored team id that no longer matches (team left, or settings written by another
-                // copy) would strand the UI on an empty scope; fall back to the account default.
-                if !scopeId.isEmpty, !teams.contains(where: { $0.id == scopeId }) {
-                    scopeId = user?.defaultTeamId ?? AppModel.personalScope
-                    projects = []
-                    selectedProjectId = ""
-                    latestProduction = nil
-                    recentDeployments = []
-                    usage = nil
-                    usageError = nil
-                    billingCycle = nil
-                    lastNotifiedKey = nil
-                }
-            } catch { errors.append("Teams: \(error.localizedDescription)") }
-
-            do {
-                let fetched = try await api.projects(teamId: scopeId.isEmpty ? nil : scopeId)
-                projects = fetched.sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
-                if !projects.contains(where: { $0.id == selectedProjectId }), let first = projects.first {
-                    selectedProjectId = first.id   // default to the most recently updated project
-                    latestProduction = nil
-                    recentDeployments = []
-                    lastNotifiedKey = nil
-                }
-            } catch {
-                errors.append("Projects: \(error.localizedDescription)")
+            let accountIsFresh = accountKey == scopeId
+                && accountCheckedAt.map { Date().timeIntervalSince($0) < Self.accountInterval } == true
+            if force || !accountIsFresh {
+                let failures = await refreshAccount(api: api)
+                errors += failures
             }
 
             await refreshDeployments(api: api)
-            await refreshUsage(api: api)
+            await refreshUsage(api: api, force: force)
             await refreshTraffic(api: api, force: force)
         } else {
             hasToken = false
@@ -443,6 +422,60 @@ final class AppModel {
         lastError = errors.isEmpty ? nil : errors.joined(separator: "\n")
         lastRefresh = Date()
         rebuildMessages()
+    }
+
+    /// Loads the user, teams and project list, returning any errors. Failures are retried on the next poll.
+    private func refreshAccount(api: VercelAPI) async -> [String] {
+        var errors: [String] = []
+        let checkedAt = Date()
+
+        do {
+            let fetchedUser = try await api.currentUser()
+            user = fetchedUser
+            if defaults.string(forKey: "scopeId") == nil, let defaultTeam = fetchedUser.defaultTeamId {
+                scopeId = defaultTeam   // first run: default to the account's default team
+            }
+        } catch {
+            errors.append("Account: \(error.localizedDescription)")
+        }
+
+        do {
+            teams = try await api.teams()
+            // A stored team id that no longer matches (team left, or settings written by another
+            // copy) would strand the UI on an empty scope; fall back to the account default.
+            if !scopeId.isEmpty, !teams.contains(where: { $0.id == scopeId }) {
+                scopeId = user?.defaultTeamId ?? AppModel.personalScope
+                projects = []
+                selectedProjectId = ""
+                latestProduction = nil
+                recentDeployments = []
+                usage = nil
+                usageError = nil
+                billingCycle = nil
+                lastNotifiedKey = nil
+            }
+        } catch { errors.append("Teams: \(error.localizedDescription)") }
+
+        do {
+            let requestedScope = scopeId
+            let fetched = try await api.projects(teamId: requestedScope.isEmpty ? nil : requestedScope)
+            guard requestedScope == scopeId else { return errors }   // the scope change loads its own
+            projects = fetched.sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
+            if !projects.contains(where: { $0.id == selectedProjectId }), let first = projects.first {
+                selectedProjectId = first.id   // default to the most recently updated project
+                latestProduction = nil
+                recentDeployments = []
+                lastNotifiedKey = nil
+            }
+        } catch {
+            errors.append("Projects: \(error.localizedDescription)")
+        }
+
+        if errors.isEmpty {
+            accountKey = scopeId
+            accountCheckedAt = checkedAt
+        }
+        return errors
     }
 
     func refreshDeployments() async {
@@ -507,25 +540,47 @@ final class AppModel {
         trafficCheckedAt = now
     }
 
-    private func refreshUsage(api: VercelAPI) async {
+    private var currentUsageKey: String { "\(scopeId)|\(billingCycleDay)" }
+
+    private func refreshUsage(api: VercelAPI, force: Bool) async {
         guard !scopeId.isEmpty else {
             usage = nil
             usageError = nil
             usageNote = "Usage is reported per team. Pick a team scope in Settings."
             return
         }
+        let key = currentUsageKey
+        let now = Date()
+        if !force, key == usageKey, let checked = usageCheckedAt,
+           now.timeIntervalSince(checked) < Self.usageInterval,
+           billingCycle.map({ $0.contains(now) }) ?? true { return }
+
+        let teamId = scopeId
         do {
             let cycle = try await resolveBillingCycle(api: api)
+            guard key == currentUsageKey else { return }   // scope or cycle setting changed meanwhile
             billingCycle = cycle
-            let charges = try await api.charges(teamId: scopeId, from: cycle.start, to: Date())
-            usage = UsageSummary.build(from: charges, periodStart: cycle.start, periodEnd: cycle.end)
+            let charges = try await api.charges(teamId: teamId, from: cycle.start, to: Date())
+            // Summing thousands of rows would hold up the UI.
+            let summary = await Task.detached(priority: .utility) {
+                UsageSummary.build(from: charges, periodStart: cycle.start, periodEnd: cycle.end)
+            }.value
+            guard key == currentUsageKey else { return }
+            usage = summary
             usageError = nil
+            usageKey = key
+            usageCheckedAt = now
             await refreshPreviousCycle(api: api, cycle: cycle)
+            guard key == currentUsageKey else { return }
             usageNote = charges.isEmpty ? "No usage recorded yet this billing cycle." : nil
         } catch {
+            guard key == currentUsageKey else { return }
             // Keep whatever we already have; a failed refresh should not blank the UI.
+            // Other failures are retried on the next poll; a refusal won't change that quickly.
             let message: String
             if let apiError = error as? VercelAPIError, apiError.statusCode == 403 {
+                usageKey = key
+                usageCheckedAt = now
                 message = "Billing data isn't available for this token or team role."
             } else {
                 message = error.localizedDescription
@@ -554,7 +609,10 @@ final class AppModel {
         do {
             let charges = try await api.charges(teamId: teamId, from: start, to: cycle.start)
             guard teamId == scopeId else { return }
-            let daily = DailyUsage.build(from: charges, periodStart: start)
+            let daily = await Task.detached(priority: .utility) {
+                DailyUsage.build(from: charges, periodStart: start)
+            }.value
+            guard teamId == scopeId else { return }
             previousCycleDaily = daily
             if let data = try? JSONEncoder().encode(daily) { defaults.set(data, forKey: key) }
         } catch {
